@@ -8,7 +8,7 @@ import type { CustomizeController, CustomizeModel, Outcome } from '../src/client
 import { AutomationsPage } from '../src/client/Automations.tsx'
 import { Customize } from '../src/client/Customize.tsx'
 import { PluginPage } from '../src/client/PluginPage.tsx'
-import { en } from '../src/client/locales.ts'
+import { en, zh } from '../src/client/locales.ts'
 import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
 import type { CustomizeNavTarget, MarketClient, PluginEntity, SkillEntity } from '../src/client/types.ts'
 
@@ -529,6 +529,19 @@ describe('Automations page', () => {
     fireEvent.click(within(dlg).getByRole('button', { name: en.create }))
     expect(await within(dlg).findByRole('alert')).toHaveProperty('textContent', en['reason.automation.invalid'])
     expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
+  it('exposes separate Automations and Customize page containers and localized automation.paused-all copy', () => {
+    mountAutomations(model())
+    expect(document.querySelector('[data-automation-page]')).not.toBeNull()
+    expect(document.querySelector('[data-auto-hintbar]')).not.toBeNull()
+    expect(document.querySelector('[data-customize-page]')).toBeNull()
+    cleanup()
+    mount(model())
+    expect(document.querySelector('[data-customize-page]')).not.toBeNull()
+    expect(document.querySelector('[data-automation-page]')).toBeNull()
+    expect(makeTranslate(en)('automation.paused-all', { count: 3 })).toBe('Paused 3 automation rules')
+    expect(makeTranslate(zh)('automation.paused-all', { count: 3 })).toBe('已暂停 3 个自动化规则')
   })
 })
 

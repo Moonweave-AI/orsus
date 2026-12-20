@@ -619,3 +619,38 @@ it('passes current Settings key labels to the launcher and removes them when unb
   setShortcuts([{ ...row, keys: [], aria: undefined, binding: null, modified: true }])
   expect(launcher()).not.toHaveProperty('settingsShortcut')
 })
+
+it('orders computer-use and memory in Workspace with localized subtitles and defaults to account in both modes', () => {
+  const rows: Row[] = [
+    { id: 'models', order: 10, label: 'Models' },
+    { id: 'credentials', order: 20, label: 'Credentials' },
+    { id: 'computer-use', order: 25, label: 'Computer use' },
+    { id: 'memory', order: 26, label: 'Memory' },
+    { id: 'agent-loop', order: 30, label: 'Agent loop' },
+    { id: 'account', order: -10, label: 'Account' },
+  ]
+  mount({ page: true, rows })
+  const page = within(pageNode)
+  expect(page.getByTestId('section-account')).toBeTruthy()
+  expect(pageNode.querySelector('[data-section="account"]')).not.toBeNull()
+  const workspace = page.getByRole('group', { name: 'Workspace' })
+  expect([...workspace.querySelectorAll('button')].map(button => button.textContent))
+    .toEqual(['Models', 'Credentials', 'Computer use', 'Memory', 'Agent loop'])
+  fireEvent.click(page.getByRole('button', { name: 'Computer use' }))
+  expect(page.getByText(en['subtitle.computer-use'])).toBeTruthy()
+  expect(pageNode.querySelector('[data-section="computer-use"]')).not.toBeNull()
+  fireEvent.click(page.getByRole('button', { name: 'Memory' }))
+  expect(page.getByText(en['subtitle.memory'])).toBeTruthy()
+  expect(pageNode.querySelector('[data-section="memory"]')).not.toBeNull()
+  cleanup()
+
+  mount({ page: false, rows })
+  openPanel()
+  expect(screen.getByTestId('section-account')).toBeTruthy()
+  expect(screen.getByRole('dialog').getAttribute('data-section')).toBe('account')
+  const shell = createSettingsShellStore().create()
+  expect(shell.getSnapshot().activeId).toBe('account')
+  shell.actions.select('memory')
+  shell.actions.close()
+  expect(shell.getSnapshot().activeId).toBe('account')
+})

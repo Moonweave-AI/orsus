@@ -15,10 +15,10 @@ type Actions = {
  */
 export function createSettingsShellStore(): EngineStoreHandle<State, Actions> {
   return defineStore({
-    init: (): State => ({ open: false, activeId: undefined as string | undefined }),
+    init: (): State => ({ open: false, activeId: 'account' }),
     actions: {
       open: (d) => { d.open = true },
-      close: (d) => { d.open = false; d.activeId = undefined },
+      close: (d) => { d.open = false; d.activeId = 'account' },
       select: (d, id: string) => { d.activeId = id },
       openSection: (d, id: string) => { d.activeId = id; d.open = true },
     },

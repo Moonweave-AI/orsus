@@ -76,6 +76,7 @@ type PreferenceGroup = keyof typeof preferenceGroups
 const personalOrder = ['account', 'appearance', 'language', 'notifications', 'autonomy', 'shortcuts', 'general']
 const workspaceOrder = [
   'workspace', 'agents', 'models', 'agent-presets', 'credentials',
+  'computer-use', 'memory',
   'agent-loop', 'shell', 'web-search', 'session-log', 'archived-sessions', 'privacy',
 ]
 const sectionOrder = [...personalOrder, ...workspaceOrder]
@@ -94,6 +95,8 @@ const subtitleKeys: Readonly<Record<string, SettingsKey>> = {
   models: 'subtitle.models',
   'agent-presets': 'subtitle.agent-presets',
   credentials: 'subtitle.credentials',
+  'computer-use': 'subtitle.computer-use',
+  memory: 'subtitle.memory',
   'agent-loop': 'subtitle.agent-loop',
   shell: 'subtitle.shell',
   'web-search': 'subtitle.web-search',
@@ -147,7 +150,7 @@ function SettingsPanel({
     ...projected.filter(row => !sectionOrder.includes(row.id)),
   ] : projected
   const firstVisible = rows[0]?.id === 'privacy' ? sections.find(row => row.id === 'general')?.id ?? 'privacy' : rows[0]?.id
-  const active = rows.find(row => row.id === activeId)?.id ?? (target && rows.find(row => row.id === 'account')?.id) ?? firstVisible
+  const active = rows.find(row => row.id === activeId)?.id ?? rows.find(row => row.id === 'account')?.id ?? firstVisible
   const group = groups.find(entry => entry.id === active)
   const groupedItems = new Set<string>(groups.flatMap(entry => [...entry.items]))
   if (sections.some(row => row.id === 'shortcuts')) groupedItems.add('shortcuts')
@@ -201,9 +204,9 @@ function SettingsPanel({
   // chrome row that declares window drag after it would override its subtraction.
   // Beside the root, base.css's `body > :not(#root)` rule subtracts it instead.
   return createPortal((
-    <div className={target ? css.pageLayout : css.overlay} role="presentation">
+    <div className={target ? css.pageLayout : css.overlay} data-section={active} role="presentation">
       {!target && <div className={css.mask} aria-hidden="true" onClick={onClose} />}
-      <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
+      <div ref={panel} tabIndex={-1} data-shortcut-modal={target ? undefined : 'settings'} data-section={active} className={target ? css.pagePanel : css.panel} role={target ? 'region' : 'dialog'} aria-modal={target ? undefined : true} aria-labelledby={titleId}>
         {target !== null && active !== undefined && mobileOptions.length > 0 && (
           <div className={css.mobilePicker}>
             <kit.SelectMenu

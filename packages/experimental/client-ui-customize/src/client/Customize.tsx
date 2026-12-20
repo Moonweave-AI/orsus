@@ -1670,7 +1670,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
   const showDomainBar = model.status === 'ready' && !(view === 'installed' && category === 'feeds')
 
   return (
-    <div className={css.cz}>
+    <div className={css.cz} data-customize-page="">
       {page?.kind === 'plugin' && (
         <PluginPage
           t={t}
