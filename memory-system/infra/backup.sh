@@ -36,6 +36,24 @@ docker exec "${CONTAINER_NAME}" pg_dump \
   > "${DUMP_FILE}"
 
 echo "[backup] Exporting durable tombstone ledger to '${TOMBSTONE_FILE}'..."
+HAS_V9_TOMBSTONES="$(docker exec "${CONTAINER_NAME}" psql -U "${PG_USER}" -d "${PG_DB}" -At -c "SELECT to_regclass('memory.v9_tombstones') IS NOT NULL;")"
+V9_UNION_SQL=""
+if [[ "${HAS_V9_TOMBSTONES}" == "t" ]]; then
+  V9_UNION_SQL="UNION ALL
+        SELECT
+          tenant_id,
+          tombstone_id,
+          scope_id,
+          target_type,
+          target_id,
+          (to_jsonb(source)->>'target_revision')::bigint AS target_revision,
+          deletion_epoch,
+          'v9_closure'::text AS authorized_request_id,
+          'v9_closure'::text AS reason,
+          deleted_at,
+          '[]'::jsonb AS closure_fences
+        FROM memory.v9_tombstones source"
+fi
 docker exec "${CONTAINER_NAME}" psql \
   -U "${PG_USER}" \
   -d "${PG_DB}" \
@@ -66,8 +84,8 @@ docker exec "${CONTAINER_NAME}" psql \
           authorized_request_id,
           reason,
           deleted_at,
-          '[]'::jsonb AS closure_fences
-        FROM memory.layer0_tombstones
+          COALESCE(to_jsonb(source)->'closure_fences', '[]'::jsonb) AS closure_fences
+        FROM memory.layer0_tombstones source
         UNION ALL
         SELECT
           tenant_id,
@@ -82,6 +100,7 @@ docker exec "${CONTAINER_NAME}" psql \
           deleted_at,
           '[]'::jsonb AS closure_fences
         FROM memory.v3_tombstones
+        ${V9_UNION_SQL}
         ORDER BY deleted_at ASC, tombstone_id ASC
       ) t;" \
   > "${TOMBSTONE_FILE}"

@@ -433,6 +433,8 @@ export async function saveRetainCheckpointInTx(
   const prevOwner = previous?.reservation_owner
   const prevExpiresMs = previous?.reservation_expires_at === undefined ? Number.NaN : Date.parse(previous.reservation_expires_at)
   const prevOwnerExpired = Number.isFinite(prevExpiresMs) && prevExpiresMs <= Date.now()
+  const reqExpiresMs = checkpoint.reservation_expires_at === undefined ? Number.NaN : Date.parse(checkpoint.reservation_expires_at)
+  const reqOwnerExpired = Number.isFinite(reqExpiresMs) && reqExpiresMs <= Date.now()
   let reclaimingOrClaiming = false
   if (sameIncompleteBounds && checkpoint.completed_memcell_ids === null) {
     if (prevOwner !== undefined && prevOwner !== reqOwner) {
@@ -447,6 +449,8 @@ export async function saveRetainCheckpointInTx(
       }
     } else if (prevOwner === undefined && reqOwner !== undefined) {
       reclaimingOrClaiming = true
+    } else if (prevOwner !== undefined && prevOwner === reqOwner && reqOwnerExpired) {
+      reclaimingOrClaiming = true
     }
   }
   if (updating) {
@@ -454,7 +458,10 @@ export async function saveRetainCheckpointInTx(
       && !validCancelledTransition) {
       throw new ConflictError('Retain checkpoint has advanced')
     }
-    if (checkpoint.completed_memcell_ids !== null && sameIncompleteBounds && prevOwner !== undefined && prevOwner !== reqOwner) {
+    if (checkpoint.completed_memcell_ids !== null
+      && previous.completed_memcell_ids === null
+      && prevOwner !== undefined
+      && prevOwner !== reqOwner) {
       throw new ConflictError('Retain checkpoint reservation ownership changed before completion', {
         sessionId,
         seqStart: previous.seq_start,
@@ -464,11 +471,27 @@ export async function saveRetainCheckpointInTx(
     if (!validCancelledTransition && !reclaimingOrClaiming
       && (previous.completed_memcell_ids !== null
         || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch))) {
+      if (checkpoint.completed_memcell_ids !== null
+        && reqOwner !== undefined
+        && previous.completed_memcell_ids !== null) {
+        throw new ConflictError('Retain window was already completed by another writer', {
+          sessionId,
+          seqStart: previous.seq_start,
+          seqEnd: previous.seq_end,
+        })
+      }
       return previous
     }
   } else if (previous !== null && !validCancelledTransition && !reclaimingOrClaiming
     && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
     return previous
+  } else if (previous === null && checkpoint.seq_start > 1
+    && await hasUncancelledInRange(1, checkpoint.seq_start - 1)) {
+    throw new ConflictError('Retain checkpoint cannot skip live earlier observations')
+  } else if (previous !== null && previous.completed_memcell_ids !== null
+    && checkpoint.seq_start > previous.seq_end + 1
+    && await hasUncancelledInRange(previous.seq_end + 1, checkpoint.seq_start - 1)) {
+    throw new ConflictError('Retain checkpoint cannot skip live observations after the prior completed window')
   }
   const sourceReceipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
   if (sourceReceipt !== undefined) {

@@ -522,6 +522,7 @@ export interface UpdateFactAction {
   readonly modality?: string
   readonly category?: string
   readonly epistemicKind: EpistemicKind
+  readonly epistemicStatus?: 'supported' | 'disputed' | 'deferred'
   readonly statement: string
   /** Replacement's validity start. A supersession also ends the prior interval at or before this time. */
   readonly changeValidAt: Date | string

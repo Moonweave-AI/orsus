@@ -1349,6 +1349,11 @@ export class FactRepository {
       retentionStatus: 'active',
     })
 
+    const desiredStatus: EpistemicStatus = action.epistemicStatus
+      ?? (action.epistemicKind === 'inference' || action.epistemicKind === 'prediction' || action.epistemicKind === 'hypothesis'
+        ? 'deferred'
+        : 'supported')
+
     await client.query(
       `INSERT INTO memory.fact_versions (
          tenant_id, namespace, fact_id, revision, slot_key, proposition_key,
@@ -1362,10 +1367,10 @@ export class FactRepository {
        VALUES (
          $1, $2, $3, 1, $4, $5,
          $6, $7, $8, $9::jsonb, $10::jsonb, $11, $12,
-         $13, $14, 'supported', $15,
-         $16, $17, $18, NULL,
-         $19::jsonb, $20, $21, $22,
-         $23, $24, $25, $26, $27, $28, $29, $30
+         $13, $14, $15, $16,
+         $17, $18, $19, NULL,
+         $20::jsonb, $21, $22, $23,
+         $24, $25, $26, $27, $28, $29, $30, $31
        )`,
       [
         tenantId,
@@ -1382,6 +1387,7 @@ export class FactRepository {
         modality,
         action.category ?? 'general',
         action.epistemicKind,
+        desiredStatus,
         action.statement,
         changeValidAt,
         newValidTo,
