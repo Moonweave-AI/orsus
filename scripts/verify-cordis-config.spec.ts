@@ -57,7 +57,7 @@ describe('workspace Bundle discovery and product dependency closures', () => {
       mkdirSync(plainDir, { recursive: true })
       writeFileSync(join(bundleDir, 'package.json'), JSON.stringify({
         name: '@moonweaveai/orsus-subagent-example',
-        dsh: { bundle: { patch: './cordis.patch.yml' } },
+        orsus: { bundle: { patch: './cordis.patch.yml' } },
       }))
       writeFileSync(join(plainDir, 'package.json'), JSON.stringify({
         name: '@moonweaveai/orsus-plain',

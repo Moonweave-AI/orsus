@@ -552,7 +552,7 @@ const RECORDED_LISTINGS = [
   },
   {
     name: 'Orsus GET /models',
-    file: 'orsus-2026-09-02.json',
+    file: 'cantilune-2026-09-02.json',
     api: 'openai-completions',
     models: [
       { id: 'orsus-v4-flash', name: 'orsus-v4-flash' },

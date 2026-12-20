@@ -1202,7 +1202,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     const plugin = 'shared-plugin'
     for (const [bundle, marker] of [['bundle-a', 1], ['bundle-b', 2]] as const) {
       file(join(modules, bundle, 'package.json'), JSON.stringify({
-        name: bundle, version: '1.0.0', dependencies: { [plugin]: '*' }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+        name: bundle, version: '1.0.0', dependencies: { [plugin]: '*' }, orsus: { bundle: { patch: './cordis.patch.yml' } },
       }))
       file(join(modules, bundle, 'cordis.patch.yml'), '[]\n')
       pkg(join(modules, bundle, 'node_modules', plugin), plugin, marker)
@@ -1215,7 +1215,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     file(join(profileDir, 'package.json'), JSON.stringify({
       name: 'dsh-profile-web', private: true,
       dependencies: { 'bundle-a': '*', 'bundle-b': '*' },
-      dsh: { profile: { bundles: ['bundle-b'] } },
+      orsus: { profile: { bundles: ['bundle-b'] } },
     }))
 
     const profile = loadProfile('dsh', 'web', f.installAnchor, f.root)
@@ -2093,7 +2093,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     const f = fixture()
     const installDir = dirname(f.installAnchor)
     pkg(installDir, '@moonweaveai/orsus', 0, { '@moonweaveai/orsus-core': '*', '@moonweaveai/orsus-util': '*' })
-    pkg(join(installDir, 'node_modules', '@moonweaveai', 'dsh-util'), '@moonweaveai/orsus-util', 2)
+    pkg(join(installDir, 'node_modules', '@moonweaveai', 'orsus-util'), '@moonweaveai/orsus-util', 2)
     const linkedRoot = join(f.root, 'work', 'my-plugin')
     const writeManifest = (peers: Record<string, string> | undefined): void => {
       file(join(linkedRoot, 'package.json'), JSON.stringify({
@@ -2112,9 +2112,9 @@ describe('runtime resolution', { concurrent: false }, () => {
     file(join(linkedRoot, 'index.cjs'), 'module.exports = { marker: 30 }\n')
     // The devDependency copy a type checker needs, the plugin's own third-party version, and a dsh package
     // declared as a plain dependency.
-    pkg(join(linkedRoot, 'node_modules', '@moonweaveai', 'dsh-core'), '@moonweaveai/orsus-core', 21)
+    pkg(join(linkedRoot, 'node_modules', '@moonweaveai', 'orsus-core'), '@moonweaveai/orsus-core', 21)
     pkg(join(linkedRoot, 'node_modules', 'zod'), 'zod', 22)
-    pkg(join(linkedRoot, 'node_modules', '@moonweaveai', 'dsh-util'), '@moonweaveai/orsus-util', 23)
+    pkg(join(linkedRoot, 'node_modules', '@moonweaveai', 'orsus-util'), '@moonweaveai/orsus-util', 23)
     pkg(join(f.root, 'work', 'node_modules', 'left-pad'), 'left-pad', 24)
     // A transitive dependency in pnpm's isolated layout, with a sibling of its own.
     const helper = join(linkedRoot, 'node_modules', '.pnpm', 'helper@1.0.0', 'node_modules', 'helper')
@@ -2574,7 +2574,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     expect(resolveFrom('zod', `${parent}?t=1`)).toBe(pathToFileURL(join(linkedRoot, 'node_modules', 'zod', 'index.js')).href)
     // Plain dependencies keep the plugin's own copies, including a dsh package declared as one.
     await expectResolution('zod', join(linkedRoot, 'node_modules', 'zod'), 22)
-    await expectResolution('@moonweaveai/orsus-util', join(linkedRoot, 'node_modules', '@moonweaveai', 'dsh-util'), 23)
+    await expectResolution('@moonweaveai/orsus-util', join(linkedRoot, 'node_modules', '@moonweaveai', 'orsus-util'), 23)
     // An undeclared name without an entry follows the real ancestor chain.
     await expectResolution('left-pad', join(f.root, 'work', 'node_modules', 'left-pad'), 24)
     // Package imports and self-references keep their Node semantics inside the linked package.
@@ -2596,10 +2596,10 @@ describe('runtime resolution', { concurrent: false }, () => {
   it('continues above a linked plugin after a CommonJS subpath miss in an occupied peer', async () => {
     const { f, linkedRoot } = linkedPluginFixture()
     file(join(f.installed, 'package.json'), JSON.stringify({ name: '@moonweaveai/orsus-core', version: '1.0.0', main: './index.cjs' }))
-    const above = join(f.root, 'work', 'node_modules', '@moonweaveai', 'dsh-core')
+    const above = join(f.root, 'work', 'node_modules', '@moonweaveai', 'orsus-core')
     file(join(above, 'package.json'), JSON.stringify({ name: '@moonweaveai/orsus-core', version: '3.0.0' }))
     file(join(above, 'sub.cjs'), 'module.exports = { marker: 3 }\n')
-    file(join(linkedRoot, 'node_modules', '@moonweaveai', 'dsh-core', 'sub.cjs'), 'module.exports = { marker: 21 }\n')
+    file(join(linkedRoot, 'node_modules', '@moonweaveai', 'orsus-core', 'sub.cjs'), 'module.exports = { marker: 21 }\n')
     const registration = installRuntimeInterception(await resolutionOf(f))
     registrations.push(registration)
     const require = createRequire(join(linkedRoot, 'entry.cjs'))
@@ -2640,7 +2640,7 @@ describe('runtime resolution', { concurrent: false }, () => {
     const { f, linkedRoot, writeManifest } = linkedPluginFixture({})
     const registration = installRuntimeInterception(await resolutionOf(f))
     registrations.push(registration)
-    const devCopy = join(linkedRoot, 'node_modules', '@moonweaveai', 'dsh-core')
+    const devCopy = join(linkedRoot, 'node_modules', '@moonweaveai', 'orsus-core')
     const require = createRequire(join(linkedRoot, 'entry.cjs'))
     const parent = pathToFileURL(join(linkedRoot, 'entry.mjs')).href
     expect(require.resolve('@moonweaveai/orsus-core')).toBe(join(devCopy, 'index.cjs'))
