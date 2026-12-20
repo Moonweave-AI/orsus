@@ -104,7 +104,7 @@
                 },
                 "objective": {
                   "type": "string",
-                  "description": "Concrete subtask objective."
+                  "description": "Concrete subtask objective (maximum 2048 characters)."
                 },
                 "depends_on": {
                   "type": "array",
