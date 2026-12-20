@@ -4,7 +4,7 @@ Copyright (c) 2026 Moonweave AI / Orsus Contributors
 
 All 40 declarative vector portraits (`av01` through `av40`) defined in `anime-roster-40.json` and rendered by `anime-avatar.tsx` are first-party original vector artwork authored specifically for Orsus.
 
-## Scope & Provenance Hygiene
+## Scope & Origin Hygiene
 
 - **License:** MIT License (same terms as the Orsus repository).
 - **Commercial use, modification, and redistribution:** Permitted under the MIT License provided this copyright and license notice is preserved.
