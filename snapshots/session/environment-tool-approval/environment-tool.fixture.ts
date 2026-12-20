@@ -1,14 +1,16 @@
 /** Mounts a container-class environment with in-memory providers so the `environment` tool replays without Docker. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
-import * as environment from '../../../packages/experimental/environment/src/index.ts'
-import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
+import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
 import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
 
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const toolEnvironment = await loadFixtureModule('packages/experimental/tool-environment/src/index.ts') as typeof import('../../../packages/experimental/tool-environment/src/index.ts')
+const environment = await loadFixtureModule('packages/experimental/environment/src/index.ts') as typeof import('../../../packages/experimental/environment/src/index.ts')
+const { EnvironmentBindings } = await loadFixtureModule('packages/experimental/environment/src/binding.ts') as typeof import('../../../packages/experimental/environment/src/binding.ts')
+const { SSH_PROTOCOL_VERSION } = await loadFixtureModule('packages/ssh/remote-helper/src/index.ts') as typeof import('@moonweaveai/orsus-remote-helper')
 export const name = 'environment-tool-fixture'
 
 const IMAGE = `orsus/env-core@sha256:${'a'.repeat(64)}`

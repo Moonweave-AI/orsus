@@ -12,16 +12,32 @@ import { ResidentId } from '@moonweaveai/orsus-experimental-resident/types'
 import type { PreferenceItem } from '@moonweaveai/orsus-experimental-user-model'
 import { SessionId } from '@moonweaveai/orsus-session'
 import type { WebFetchResult } from '@moonweaveai/orsus-web'
-import { ScholarError } from '../../src/errors.ts'
 import type { ScholarPaper, ScholarSearchRequest, ScholarSearchResult, ScholarService } from '../../src/types.ts'
-import { Config, resolveLiteratureSpec, type ConfigInput } from '../../src/literature/config.ts'
-import { createHeuristicAnalyzer } from '../../src/literature/analyze.ts'
+import type { ConfigInput } from '../../src/literature/config.ts'
 import type { LiteratureDatabase } from '../../src/literature/database.ts'
 import type { ExtractionPorts } from '../../src/literature/extract.ts'
-import { openLiteratureDomain } from '../../src/literature/schema.ts'
-import { LiteratureServiceImpl, type LiteratureServiceOptions } from '../../src/literature/service.ts'
+import type { LiteratureServiceOptions } from '../../src/literature/service.ts'
 import type { Candidate, CampaignInterest, PdfExtractor, WatchRequest } from '../../src/literature/types.ts'
-import { campaignRef, paperKeyOf } from '../../src/literature/ids.ts'
+
+const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
+const { ScholarError } = await import(
+  isLib ? '../../lib/types/errors.js' : '../../src/errors.ts',
+) as typeof import('../../src/errors.ts')
+const { Config, resolveLiteratureSpec } = await import(
+  isLib ? '../../lib/types/literature/config.js' : '../../src/literature/config.ts',
+) as typeof import('../../src/literature/config.ts')
+const { createHeuristicAnalyzer } = await import(
+  isLib ? '../../lib/types/literature/analyze.js' : '../../src/literature/analyze.ts',
+) as typeof import('../../src/literature/analyze.ts')
+const { openLiteratureDomain } = await import(
+  isLib ? '../../lib/types/literature/schema.js' : '../../src/literature/schema.ts',
+) as typeof import('../../src/literature/schema.ts')
+const { LiteratureServiceImpl } = await import(
+  isLib ? '../../lib/types/literature/service.js' : '../../src/literature/service.ts',
+) as typeof import('../../src/literature/service.ts')
+const { campaignRef, paperKeyOf } = await import(
+  isLib ? '../../lib/types/literature/ids.js' : '../../src/literature/ids.ts',
+) as typeof import('../../src/literature/ids.ts')
 
 /** Resident every funnel test acts for. */
 export const ADA = ResidentId('ada')

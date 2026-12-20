@@ -5,11 +5,12 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { ResidentService } from '@moonweaveai/orsus-experimental-resident'
 import type { WorkspaceDomainService } from '@moonweaveai/orsus-experimental-workspace-domain'
-import * as packLife from '../../../packages/experimental/pack-life/src/index.ts'
 
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const packLife = await loadFixtureModule('packages/experimental/pack-life/src/index.ts') as typeof import('../../../packages/experimental/pack-life/src/index.ts')
 export const name = 'commerce-staging-handoff-fixture'
 
 /** The fixture shop is loopback only; no real merchant is contacted. */

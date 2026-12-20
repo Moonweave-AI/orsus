@@ -1,8 +1,10 @@
 /** Deterministic charter for Session replay of the charter read tool. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
+import type { Charter, ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { ResidentId } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-resident')
 const charter: Charter = {
   residentId: ResidentId('resident-research'),
   revision: 1,

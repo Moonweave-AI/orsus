@@ -6,17 +6,15 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { systemClock } from '@moonweaveai/orsus-util-time'
-import { defineTool, type PreToolDecision } from '@moonweaveai/orsus-tools'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
+import type { PreToolDecision } from '@moonweaveai/orsus-tools'
+import type { ScreenSessionHandle } from '../../../packages/experimental/screen-session/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
-import {
-  Config as ScreenSessionConfig,
-  createScreenSessionPlugin,
-  FakeDisplayProvider,
-  type ScreenSessionHandle,
-} from '../../../packages/experimental/screen-session/src/index.ts'
 
+const { systemClock } = await loadFixtureModule('packages/util/time/src/index.ts') as typeof import('@moonweaveai/orsus-util-time')
+const { defineTool } = await loadFixtureModule('packages/core/tools/src/index.ts') as typeof import('@moonweaveai/orsus-tools')
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const { Config: ScreenSessionConfig, createScreenSessionPlugin, FakeDisplayProvider } = await loadFixtureModule('packages/experimental/screen-session/src/index.ts') as typeof import('../../../packages/experimental/screen-session/src/index.ts')
 export const name = 'screen-session-do-fixture'
 
 const TOOL_NAME = 'screen_display'

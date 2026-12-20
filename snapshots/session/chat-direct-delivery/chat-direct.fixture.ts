@@ -1,15 +1,16 @@
 /** Deliver a person's direct message, written without a mention, to a resident through duty admission on the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
-import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
-import { apply as agentBus, Config as BusConfig } from '../../../packages/experimental/agent-bus/src/index.ts'
-import { Config as DutyConfig, createDutyPlugin } from '../../../packages/experimental/duty/src/index.ts'
-import { apply as humanInbox, Config as InboxConfig } from '../../../packages/experimental/human-inbox/src/index.ts'
-import { Config as ResidentConfig, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
-import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
-import { createSpaceChatPlugin, Config as ChatConfig } from '../../../packages/experimental/space-chat/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { createFakeClock } = await loadFixtureModule('packages/test-support/agent-loop-testkit/src/index.ts') as typeof import('@moonweaveai/orsus-agent-loop-testkit')
+const { default: AgentPresets } = await loadFixtureModule('packages/preset/agent-preset-registry/src/index.ts') as typeof import('@moonweaveai/orsus-agent-preset-registry')
+const { apply: agentBus, Config: BusConfig } = await loadFixtureModule('packages/experimental/agent-bus/src/index.ts') as typeof import('../../../packages/experimental/agent-bus/src/index.ts')
+const { Config: DutyConfig, createDutyPlugin } = await loadFixtureModule('packages/experimental/duty/src/index.ts') as typeof import('../../../packages/experimental/duty/src/index.ts')
+const { apply: humanInbox, Config: InboxConfig } = await loadFixtureModule('packages/experimental/human-inbox/src/index.ts') as typeof import('../../../packages/experimental/human-inbox/src/index.ts')
+const { Config: ResidentConfig, apply: resident } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
+const { acceptAllResolver } = await import('../../../packages/experimental/resident/tests/charter-fixtures.ts') as typeof import('../../../packages/experimental/resident/tests/charter-fixtures.ts')
+const { createSpaceChatPlugin, Config: ChatConfig } = await loadFixtureModule('packages/experimental/space-chat/src/index.ts') as typeof import('../../../packages/experimental/space-chat/src/index.ts')
 /**
  * Run one direct-message turn before the scenario Host exits.
  * @param ctx - scenario Host.

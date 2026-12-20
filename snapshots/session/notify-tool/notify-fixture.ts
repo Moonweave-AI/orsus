@@ -1,12 +1,15 @@
 /** Scenario services: a fixed clock, a charter whose owner is one human, a recording inbox, and the intervention plugin. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
+import type { NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
+import type { Charter, ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { HumanInboxService } from '@moonweaveai/orsus-experimental-human-inbox'
-import { InboxItemId, type NewInboxItem } from '@moonweaveai/orsus-experimental-human-inbox/types'
-import { createInterventionPlugin, Config } from '@moonweaveai/orsus-experimental-intervention'
-import { ResidentId, type Charter, type ResidentCharterService } from '@moonweaveai/orsus-experimental-resident'
 
+const { createFakeClock } = await loadFixtureModule('packages/test-support/agent-loop-testkit/src/index.ts') as typeof import('@moonweaveai/orsus-agent-loop-testkit')
+const { InboxItemId } = await loadFixtureModule('packages/experimental/human-inbox/src/types.ts') as typeof import('@moonweaveai/orsus-experimental-human-inbox/types')
+const { createInterventionPlugin, Config } = await loadFixtureModule('packages/experimental/intervention/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-intervention')
+const { ResidentId } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-resident')
 export const name = 'notify-tool-fixture'
 
 const charter: Charter = {

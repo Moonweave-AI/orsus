@@ -5,12 +5,22 @@
  */
 
 import { onTestFinished } from 'vitest'
-import { createMemoryMathAdapter } from '../src/adapters/math-adapter.ts'
-import { InMemoryStorageAdapter } from '../src/adapters/in-memory-storage.ts'
-import { MemoryPipeline } from '../src/pipeline.ts'
 import type { CompleteMemoryStoragePort, MemoryMathPort, MemoryModelPort } from '../src/ports.ts'
 import type { PipelineConfig, PrincipalContext, QualifiedNamespace } from '../src/types.ts'
-import { sha256Hex } from '../src/utils.ts'
+
+const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
+const { createMemoryMathAdapter } = await import(
+  isLib ? '../lib/types/adapters/math-adapter.js' : '../src/adapters/math-adapter.ts',
+) as typeof import('../src/adapters/math-adapter.ts')
+const { InMemoryStorageAdapter } = await import(
+  isLib ? '../lib/types/adapters/in-memory-storage.js' : '../src/adapters/in-memory-storage.ts',
+) as typeof import('../src/adapters/in-memory-storage.ts')
+const { MemoryPipeline } = await import(
+  isLib ? '../lib/types/pipeline.js' : '../src/pipeline.ts',
+) as typeof import('../src/pipeline.ts')
+const { sha256Hex } = await import(
+  isLib ? '../lib/types/utils.js' : '../src/utils.ts',
+) as typeof import('../src/utils.ts')
 
 /** Options for injecting realistic faults into the deterministic test model port. */
 export interface StubModelOptions {

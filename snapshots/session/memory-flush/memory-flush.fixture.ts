@@ -10,27 +10,18 @@ import { createHash } from 'node:crypto'
 import { mock } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
-import { createUserMessage } from '@moonweaveai/orsus-llm'
-import {
-  MemoryError,
-  ResidentId,
-  type EngineBitemporalFactVersion,
-  type EngineEvidenceSearchResult,
-  type EngineFactsAsOfResult,
-  type OrsusMemoryEngineService,
-} from '@moonweaveai/orsus-experimental-memory'
-import { createEmbeddedMemoryStorage } from '@moonweaveai/orsus-experimental-memory-embedded'
-import {
-  DEFAULT_EMBEDDING_SPACE_ID,
-  MemoryPipeline,
-  applyMemoryPipelineBridge,
-  createMemoryMathAdapter,
-  type MemoryModelPort,
-} from '@moonweaveai/orsus-experimental-memory-pipeline'
-import { ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
-import { SessionId } from '@moonweaveai/orsus-session'
-import { createStubModelPort, makePrincipal, modelFixtureRows } from '../../../packages/experimental/memory-pipeline/tests/helpers.ts'
+import type { EngineBitemporalFactVersion, EngineEvidenceSearchResult, EngineFactsAsOfResult, OrsusMemoryEngineService } from '@moonweaveai/orsus-experimental-memory'
+import type { MemoryModelPort } from '@moonweaveai/orsus-experimental-memory-pipeline'
+import type { ForgetReceipt, ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { createUserMessage } = await loadFixtureModule('packages/llm/llm/src/index.ts') as typeof import('@moonweaveai/orsus-llm')
+const { MemoryError, ResidentId } = await loadFixtureModule('packages/experimental/memory/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-memory')
+const { createEmbeddedMemoryStorage } = await loadFixtureModule('packages/experimental/memory-embedded/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-memory-embedded')
+const { DEFAULT_EMBEDDING_SPACE_ID, MemoryPipeline, applyMemoryPipelineBridge, createMemoryMathAdapter } = await loadFixtureModule('packages/experimental/memory-pipeline/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-memory-pipeline')
+const { ResidentMemoryLink } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-resident')
+const { SessionId } = await loadFixtureModule('packages/core/session/src/index.ts') as typeof import('@moonweaveai/orsus-session')
+const { createStubModelPort, makePrincipal, modelFixtureRows } = await import('../../../packages/experimental/memory-pipeline/tests/helpers.ts') as typeof import('../../../packages/experimental/memory-pipeline/tests/helpers.ts')
 export const name = 'memory-flush-fixture'
 export const inject = ['sessions']
 

@@ -1,10 +1,12 @@
 /** Mounts the capability catalog with one local skill entry and a person who rejects every install. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import * as capabilityCatalog from '../../../packages/experimental/capability-catalog/src/index.ts'
-import { capabilityEntryId, type CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
+import type { CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const capabilityCatalog = await loadFixtureModule('packages/experimental/capability-catalog/src/index.ts') as typeof import('../../../packages/experimental/capability-catalog/src/index.ts')
+const { capabilityEntryId } = await loadFixtureModule('packages/experimental/capability-catalog/src/index.ts') as typeof import('../../../packages/experimental/capability-catalog/src/index.ts')
 export const name = 'capability-install-fixture'
 
 const ENTRY: CapabilityEntry = {

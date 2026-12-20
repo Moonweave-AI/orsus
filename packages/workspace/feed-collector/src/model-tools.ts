@@ -1,6 +1,6 @@
 /** Model feed operations available across Work Sessions, Space Chat, Duty runs, Residents, and Subagents. */
 import type { Context } from '@moonweaveai/cordis'
-import type {} from '@moonweaveai/orsus-agent'
+import type { Agent } from '@moonweaveai/orsus-agent'
 import { brandString } from '@moonweaveai/orsus-brand'
 import type { Session } from '@moonweaveai/orsus-session'
 import type {} from '@moonweaveai/orsus-session-projection'
@@ -695,5 +695,24 @@ export function installFeedTools(ctx: Context, operations: FeedToolOperations): 
     })
     scope.tools.register(legacyReadTool)
     scope.tools.attestEffect(legacyReadTool, { plugin: '@moonweaveai/orsus-feed-collector', effect: 'read' })
+
+    // Keep the RL minimal preset strictly isolated to its own tools while leaving global lookups intact.
+    const FEED_TOOL_NAMES = [
+      'feed_list',
+      'feed_sources',
+      'feed_subscribe',
+      'feed_search',
+      'feed_read',
+      'canti_feed_search',
+      'canti_feed_read',
+    ] as const
+    const restrictedAgents = new WeakSet<Agent>()
+    const restrictMinimalAgent = (agent: Agent): void => {
+      if (agent.session.header.agentPreset !== 'minimal' || restrictedAgents.has(agent)) return
+      restrictedAgents.add(agent)
+      agent.ctx.tools.restrict({ deny: FEED_TOOL_NAMES })
+    }
+    scope.on('agent/created', ({ agent }) => { restrictMinimalAgent(agent) })
+    for (const agent of scope.agents.list()) restrictMinimalAgent(agent)
   })
 }

@@ -1,12 +1,11 @@
 /** Bind the replayed Session to a read-only resident under the real autonomy policy and shipped file tools. */
 
 import type { Context } from '@moonweaveai/cordis'
-import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
-import {
-  ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
-  type ResidentControlService, type ResidentService,
-} from '../../../packages/experimental/resident/src/index.ts'
+import type { Charter, ResidentBindingService, ResidentCharterService, ResidentControlService, ResidentService } from '../../../packages/experimental/resident/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const autonomy = await loadFixtureModule('packages/experimental/autonomy/src/index.ts') as typeof import('../../../packages/experimental/autonomy/src/index.ts')
+const { ResidentId, ResidentToolPolicySeat } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
 const residentId = ResidentId('resident-reader')
 
 /** A charter stored without a plugin permission map, so every plugin is read-only. */

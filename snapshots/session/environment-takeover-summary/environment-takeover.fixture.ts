@@ -5,20 +5,22 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import { systemClock } from '@moonweaveai/orsus-util-time'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import * as toolEnvironment from '../../../packages/experimental/tool-environment/src/index.ts'
-import * as environment from '../../../packages/experimental/environment/src/index.ts'
-import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
+import type { RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { EnvironmentProvider } from '../../../packages/experimental/environment/src/index.ts'
-import { SSH_PROTOCOL_VERSION, type RemoteHelperConnection } from '@moonweaveai/orsus-remote-helper'
-import { EnvironmentTakeover } from '../../../packages/experimental/client-ui-environment-view/src/takeover.ts'
-import { Config as ViewConfig } from '../../../packages/experimental/client-ui-environment-view/src/config.ts'
-import { Config as BrowserConfig } from '../../../packages/experimental/browser-use-env/src/config.ts'
-import { renderTakeoverSummary } from '../../../packages/experimental/browser-use-env/src/takeover-summary.ts'
 import type { EgressService } from '@moonweaveai/orsus-experimental-environment-egress'
 import type { SessionId } from '@moonweaveai/orsus-session'
 
+const { systemClock } = await loadFixtureModule('packages/util/time/src/index.ts') as typeof import('@moonweaveai/orsus-util-time')
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const toolEnvironment = await loadFixtureModule('packages/experimental/tool-environment/src/index.ts') as typeof import('../../../packages/experimental/tool-environment/src/index.ts')
+const environment = await loadFixtureModule('packages/experimental/environment/src/index.ts') as typeof import('../../../packages/experimental/environment/src/index.ts')
+const { EnvironmentBindings } = await loadFixtureModule('packages/experimental/environment/src/binding.ts') as typeof import('../../../packages/experimental/environment/src/binding.ts')
+const { SSH_PROTOCOL_VERSION } = await loadFixtureModule('packages/ssh/remote-helper/src/index.ts') as typeof import('@moonweaveai/orsus-remote-helper')
+const { EnvironmentTakeover } = await loadFixtureModule('packages/experimental/client-ui-environment-view/src/takeover.ts') as typeof import('../../../packages/experimental/client-ui-environment-view/src/takeover.ts')
+const { Config: ViewConfig } = await loadFixtureModule('packages/experimental/client-ui-environment-view/src/config.ts') as typeof import('../../../packages/experimental/client-ui-environment-view/src/config.ts')
+const { Config: BrowserConfig } = await loadFixtureModule('packages/experimental/browser-use-env/src/config.ts') as typeof import('../../../packages/experimental/browser-use-env/src/config.ts')
+const { renderTakeoverSummary } = await loadFixtureModule('packages/experimental/browser-use-env/src/takeover-summary.ts') as typeof import('../../../packages/experimental/browser-use-env/src/takeover-summary.ts')
 export const name = 'environment-takeover-summary-fixture'
 
 const IMAGE = `orsus/env-gui@sha256:${'a'.repeat(64)}`

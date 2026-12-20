@@ -2,13 +2,12 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
-import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
-import {
-  DutyId, ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
-  type ResidentControlService, type ResidentService,
-} from '../../../packages/experimental/resident/src/index.ts'
+import type { Charter, ResidentBindingService, ResidentCharterService, ResidentControlService, ResidentService } from '../../../packages/experimental/resident/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const humanInbox = await loadFixtureModule('packages/experimental/human-inbox/src/index.ts') as typeof import('../../../packages/experimental/human-inbox/src/index.ts')
+const autonomy = await loadFixtureModule('packages/experimental/autonomy/src/index.ts') as typeof import('../../../packages/experimental/autonomy/src/index.ts')
+const { DutyId, ResidentId, ResidentToolPolicySeat } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
 const residentId = ResidentId('resident-ops')
 const owner = 'fixture-owner'
 

@@ -2,15 +2,16 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { Agent } from '@moonweaveai/orsus-agent'
-import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
-import { createUserMessage } from '@moonweaveai/orsus-llm'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import * as humanInbox from '../../../packages/experimental/human-inbox/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { InboxDecision, HumanInboxItem } from '../../../packages/experimental/human-inbox/src/index.ts'
-import * as resident from '../../../packages/experimental/resident/src/index.ts'
 import type { ApprovalRef } from '../../../packages/experimental/resident/src/index.ts'
-import { directoryResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
 
+const { default: AgentPresets } = await loadFixtureModule('packages/preset/agent-preset-registry/src/index.ts') as typeof import('@moonweaveai/orsus-agent-preset-registry')
+const { createUserMessage } = await loadFixtureModule('packages/llm/llm/src/index.ts') as typeof import('@moonweaveai/orsus-llm')
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const humanInbox = await loadFixtureModule('packages/experimental/human-inbox/src/index.ts') as typeof import('../../../packages/experimental/human-inbox/src/index.ts')
+const resident = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
+const { directoryResolver } = await import('../../../packages/experimental/resident/tests/charter-fixtures.ts') as typeof import('../../../packages/experimental/resident/tests/charter-fixtures.ts')
 const presetId = 'inbox-fixture'
 const recipient = { kind: 'human', principal: 'fixture-owner' } as const
 const approver: ApprovalRef = {

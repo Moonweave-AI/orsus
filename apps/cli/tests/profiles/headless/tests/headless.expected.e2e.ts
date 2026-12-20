@@ -785,7 +785,7 @@ describe('headless stream-json snapshots', () => {
         {
           "maxTokens": 1024,
           "model": "deepseek-flash",
-          "provider": "orsus",
+          "provider": "deepseek",
           "reasoningEffort": "low",
         }
       `)
@@ -967,8 +967,14 @@ describe('headless stream-json snapshots', () => {
                 && (source as JsonObject).kind === 'agent-message'
             })
         })
-        const steeredMessageIndex = implementerRows.findIndex((row) => {
+        const initialTaskIndex = implementerRows.findIndex((row) => {
           if (row.type !== 'user/message') return false
+          const source = (row.data as JsonObject).source
+          return typeof source === 'object' && source !== null && !Array.isArray(source)
+            && (source as JsonObject).kind === 'agent-message' && (source as JsonObject).form === 'relay'
+        })
+        const steeredMessageIndex = implementerRows.findIndex((row, index) => {
+          if (index <= initialTaskIndex || row.type !== 'user/message') return false
           const source = (row.data as JsonObject).source
           return typeof source === 'object' && source !== null && !Array.isArray(source)
             && (source as JsonObject).kind === 'agent-message'
@@ -987,8 +993,11 @@ describe('headless stream-json snapshots', () => {
         })
         const identities = logs.flatMap((log) => {
           if (log === parent || log === workflowChild) return []
-          const initial = parseJsonl(log.content).find(row => row.type === 'user/message'
-            && ((row.data as JsonObject).source as JsonObject).kind === 'user')
+          const initial = parseJsonl(log.content).find((row) => {
+            if (row.type !== 'user/message') return false
+            const source = (row.data as JsonObject).source as JsonObject
+            return source.kind === 'agent-message' && source.form === 'relay'
+          })
           if (initial === undefined) throw new Error('Teammate Session has no initial task')
           const content = (initial.data as JsonObject).content as JsonObject[]
           expect(content).toHaveLength(1)

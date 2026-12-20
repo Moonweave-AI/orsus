@@ -2,13 +2,12 @@
 
 import type { Context } from '@moonweaveai/cordis'
 import type { ToolDefinition } from '@moonweaveai/orsus-tools'
-import * as autonomy from '../../../packages/experimental/autonomy/src/index.ts'
+import type { Charter, ResidentBindingService, ResidentCharterService, ResidentControlService, ResidentService } from '../../../packages/experimental/resident/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { Stage2ActionClass } from '../../../packages/experimental/autonomy/src/index.ts'
-import {
-  ResidentId, ResidentToolPolicySeat, type Charter, type ResidentBindingService, type ResidentCharterService,
-  type ResidentControlService, type ResidentService,
-} from '../../../packages/experimental/resident/src/index.ts'
 
+const autonomy = await loadFixtureModule('packages/experimental/autonomy/src/index.ts') as typeof import('../../../packages/experimental/autonomy/src/index.ts')
+const { ResidentId, ResidentToolPolicySeat } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
 const residentId = ResidentId('resident-buyer')
 
 /** Level 4 everywhere, so only the action class decides. */

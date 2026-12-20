@@ -1,11 +1,12 @@
 /** Inject the owner's verified user model items into the first request of the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { createFakeClock } from '@moonweaveai/orsus-agent-loop-testkit'
-import { ResidentId } from '@moonweaveai/orsus-experimental-memory'
-import { InMemoryMemory } from '../../../packages/experimental/memory/tests/in-memory-memory.ts'
-import * as UserModel from '../../../packages/experimental/user-model/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { createFakeClock } = await loadFixtureModule('packages/test-support/agent-loop-testkit/src/index.ts') as typeof import('@moonweaveai/orsus-agent-loop-testkit')
+const { ResidentId } = await loadFixtureModule('packages/experimental/memory/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-memory')
+const { InMemoryMemory } = await import('../../../packages/experimental/memory/tests/in-memory-memory.ts') as typeof import('../../../packages/experimental/memory/tests/in-memory-memory.ts')
+const UserModel = await loadFixtureModule('packages/experimental/user-model/src/index.ts') as typeof import('../../../packages/experimental/user-model/src/index.ts')
 const NOW = new Date('2026-12-04T09:00:00Z')
 const ada = ResidentId('ada')
 

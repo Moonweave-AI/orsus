@@ -1,11 +1,15 @@
 /** Mounts the environment service and the `environment-binding` row in a headless replay Agent. */
 
 import type { Context } from '@moonweaveai/cordis'
-import * as environment from '../src/index.ts'
-import { EnvironmentBindings, describeEnvironment } from '../src/binding.ts'
 import type { EnvironmentBindingConfig } from '../src/binding.ts'
 import type { EnvironmentFacts } from '../src/binding-types.ts'
 import type { EnvironmentLease } from '../src/host-types.ts'
+
+const isLib = process.env.ORSUS_EXAMPLE_MODE === 'lib'
+const environment = await import(isLib ? '../lib/index.js' : '../src/index.ts') as typeof import('../src/index.ts')
+const { EnvironmentBindings, describeEnvironment } = await import(
+  isLib ? '../lib/types/binding.js' : '../src/binding.ts',
+) as typeof import('../src/binding.ts')
 
 export const name = 'environment-binding-fixture'
 

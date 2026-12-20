@@ -1,11 +1,13 @@
 /** Mounts the capability catalog with one local skill entry and an installer whose tool appears only after the approved install. */
 
 import type { Context } from '@moonweaveai/cordis'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import { defineTool } from '@moonweaveai/orsus-tools'
-import * as capabilityCatalog from '../../../packages/experimental/capability-catalog/src/index.ts'
-import { capabilityEntryId, type CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
+import type { CapabilityEntry } from '../../../packages/experimental/capability-catalog/src/index.ts'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const { defineTool } = await loadFixtureModule('packages/core/tools/src/index.ts') as typeof import('@moonweaveai/orsus-tools')
+const capabilityCatalog = await loadFixtureModule('packages/experimental/capability-catalog/src/index.ts') as typeof import('../../../packages/experimental/capability-catalog/src/index.ts')
+const { capabilityEntryId } = await loadFixtureModule('packages/experimental/capability-catalog/src/index.ts') as typeof import('../../../packages/experimental/capability-catalog/src/index.ts')
 export const name = 'capability-install-fixture'
 
 const ENTRY: CapabilityEntry = {

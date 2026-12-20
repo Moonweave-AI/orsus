@@ -5,16 +5,16 @@
 
 import { createHash } from 'node:crypto'
 import { mock } from 'node:test'
-import { Service, type Context } from '@moonweaveai/cordis'
-import {
-  FactId, MemoryError, ResidentId,
-  type EngineBitemporalFactVersion, type EngineDeletionClosureReceipt, type EngineEvidenceSearchResult,
-  type EngineRetainReceipt, type MemoryScope, type MemoryWrite,
-} from '@moonweaveai/orsus-experimental-memory'
-import { ForgetRequestId, ResidentMemoryLink, type ForgetReceipt, type ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
-import { setApprovalPolicy } from '@moonweaveai/orsus-user-approval'
-import { InMemoryMemory } from '../../../packages/experimental/memory/tests/in-memory-memory.ts'
+import type { Context } from '@moonweaveai/cordis'
+import type { EngineBitemporalFactVersion, EngineDeletionClosureReceipt, EngineEvidenceSearchResult, EngineRetainReceipt, MemoryScope, MemoryWrite } from '@moonweaveai/orsus-experimental-memory'
+import type { ForgetReceipt, ForgetRequest } from '@moonweaveai/orsus-experimental-resident'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { Service } = await loadFixtureModule('vendor/cordis/src/index.ts') as typeof import('@moonweaveai/cordis')
+const { FactId, MemoryError, ResidentId } = await loadFixtureModule('packages/experimental/memory/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-memory')
+const { ForgetRequestId, ResidentMemoryLink } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('@moonweaveai/orsus-experimental-resident')
+const { setApprovalPolicy } = await loadFixtureModule('packages/interaction/user-approval/src/index.ts') as typeof import('@moonweaveai/orsus-user-approval')
+const { InMemoryMemory } = await import('../../../packages/experimental/memory/tests/in-memory-memory.ts') as typeof import('../../../packages/experimental/memory/tests/in-memory-memory.ts')
 export const name = 'memory-tools-fixture'
 
 const RESIDENT = ResidentId('snapshot-resident')

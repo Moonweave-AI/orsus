@@ -65,7 +65,7 @@ class MetadataOnlyAdapter extends LlmAdapter {
   override listModels() { return Promise.resolve([{ provider: 'fixture', id: 'selected', name: 'Fixture selected' }]) }
 }
 
-async function fixture() {
+async function fixture(meta?: { agentPreset?: string }) {
   const root = await mkdtemp(join(tmpdir(), 'orsus-native-conversation-'))
   const ctx = new Context(); resources.push({ ctx, root })
   await ctx.plugin(Storage)
@@ -93,7 +93,9 @@ async function fixture() {
     'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
   } })
   const controller = await ctx.plugin(SpaceController, { trashSweepIntervalMs: 0 })
-  const session = Session.create(SessionId('ordinary-native-conversation'))
+  const sessionId = SessionId('ordinary-native-conversation')
+  const baseSession = Session.create(sessionId)
+  const session = meta === undefined ? baseSession : Session.create(sessionId, undefined, { ...baseSession.header, ...meta })
   const unused = (): never => { throw new Error('this fixture does not invoke a model') }
   const agent = { id: session.id } as Agent
   let agentContext = ctx
@@ -147,6 +149,11 @@ it('installs native tools at ordinary creation and persists real projects with a
   expect((await run('canti_project_apply', { action: 'create', spaceId: space.id,
     project: { title: 'Diffusion experiments', description: 'Compare controlled sampling experiments.' }, requestId: 'create-project' })).isError).toBeFalsy()
   expect(ctx.spaceRegistry.listProjects(space.id, 'owner')).toHaveLength(1)
+})
+
+it('does not install native org tools on minimal-preset sessions', async () => {
+  const { ctx, agent } = await fixture({ agentPreset: 'minimal' })
+  expect(ctx.tools.schemas(agent)).toEqual([])
 })
 
 it('rejects absent, remote, and child authorization without creating application records', async () => {

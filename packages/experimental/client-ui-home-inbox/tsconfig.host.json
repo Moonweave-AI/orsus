@@ -23,7 +23,7 @@
     { "path": "../../typert/protocol" },
     { "path": "../../util/brand" },
     { "path": "../../util/values" },
-    { "path": "../../client/ui-approval" },
+    { "path": "../../client/ui-approval/tsconfig.host.json" },
     { "path": "../../settings/member-preferences" },
     { "path": "../../util/time" },
     { "path": "../../workspace/space" },

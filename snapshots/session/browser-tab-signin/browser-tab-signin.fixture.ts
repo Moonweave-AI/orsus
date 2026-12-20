@@ -6,18 +6,19 @@
  */
 
 import type { Context } from '@moonweaveai/cordis'
-import BrowserUseRegistry from '@moonweaveai/orsus-browser-use'
-import { defineTool } from '@moonweaveai/orsus-tools'
-import { systemClock } from '@moonweaveai/orsus-util-time'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { SessionId } from '@moonweaveai/orsus-session'
-import * as environment from '../../../packages/experimental/environment/src/index.ts'
-import { EnvironmentBindings } from '../../../packages/experimental/environment/src/binding.ts'
-import { FakeElectronTabBridge } from '../../../packages/experimental/browser-use-electron-tab/src/bridge.ts'
-import { Config as ElectronTabConfig } from '../../../packages/experimental/browser-use-electron-tab/src/config.ts'
-import { createAgentBrowserTabsPlugin } from '../../../packages/experimental/browser-use-electron-tab/src/index.ts'
-import { EnvironmentTakeover } from '../../../packages/experimental/client-ui-environment-view/src/takeover.ts'
-import { Config as ViewConfig } from '../../../packages/experimental/client-ui-environment-view/src/config.ts'
 
+const { default: BrowserUseRegistry } = await loadFixtureModule('packages/browser-use/browser-use/src/index.ts') as typeof import('@moonweaveai/orsus-browser-use')
+const { defineTool } = await loadFixtureModule('packages/core/tools/src/index.ts') as typeof import('@moonweaveai/orsus-tools')
+const { systemClock } = await loadFixtureModule('packages/util/time/src/index.ts') as typeof import('@moonweaveai/orsus-util-time')
+const environment = await loadFixtureModule('packages/experimental/environment/src/index.ts') as typeof import('../../../packages/experimental/environment/src/index.ts')
+const { EnvironmentBindings } = await loadFixtureModule('packages/experimental/environment/src/binding.ts') as typeof import('../../../packages/experimental/environment/src/binding.ts')
+const { FakeElectronTabBridge } = await loadFixtureModule('packages/experimental/browser-use-electron-tab/src/bridge.ts') as typeof import('../../../packages/experimental/browser-use-electron-tab/src/bridge.ts')
+const { Config: ElectronTabConfig } = await loadFixtureModule('packages/experimental/browser-use-electron-tab/src/config.ts') as typeof import('../../../packages/experimental/browser-use-electron-tab/src/config.ts')
+const { createAgentBrowserTabsPlugin } = await loadFixtureModule('packages/experimental/browser-use-electron-tab/src/index.ts') as typeof import('../../../packages/experimental/browser-use-electron-tab/src/index.ts')
+const { EnvironmentTakeover } = await loadFixtureModule('packages/experimental/client-ui-environment-view/src/takeover.ts') as typeof import('../../../packages/experimental/client-ui-environment-view/src/takeover.ts')
+const { Config: ViewConfig } = await loadFixtureModule('packages/experimental/client-ui-environment-view/src/config.ts') as typeof import('../../../packages/experimental/client-ui-environment-view/src/config.ts')
 export const name = 'browser-tab-signin-fixture'
 
 const FIXED_TIME = Date.UTC(2026, 11, 5)

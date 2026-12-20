@@ -4618,6 +4618,7 @@ export class SpaceController extends TypertRemoteService {
 
   private installNative(agent: Agent): void {
     if (this.ctx.get('workspaceDomain' as string) !== undefined) return
+    if (agent.session.header.agentPreset === 'minimal') return
     const sessionId = String(agent.id)
     if (this.nativeTools.has(sessionId)) return
     const query = this.ctx.get('sessionQuery')

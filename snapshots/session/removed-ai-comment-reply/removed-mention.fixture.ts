@@ -1,8 +1,9 @@
 /** Check removed-member comment admission in the shipped headless Host. */
 
 import type { Context } from '@moonweaveai/cordis'
-import SpaceRegistry, { SpaceStateError } from '@moonweaveai/orsus-space'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 
+const { default: SpaceRegistry, SpaceStateError } = await loadFixtureModule('packages/workspace/space/src/index.ts') as typeof import('@moonweaveai/orsus-space')
 /**
  * Run the Space check before the scripted headless turn settles.
  * @param ctx - scenario Host.

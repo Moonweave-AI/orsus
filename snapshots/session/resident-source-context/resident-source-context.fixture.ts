@@ -7,14 +7,16 @@ import { DatabaseSync } from 'node:sqlite'
 import { mock } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from '@moonweaveai/cordis'
-import AgentPresets from '@moonweaveai/orsus-agent-preset-registry'
-import { createUserMessage, type StreamChunk } from '@moonweaveai/orsus-llm'
+import type { StreamChunk } from '@moonweaveai/orsus-llm'
+import { loadFixtureModule } from '../load-fixture-module.mjs'
 import type { SessionEvent } from '@moonweaveai/orsus-session'
 import { z } from 'zod'
-import { Config, TopicKey, apply as resident } from '../../../packages/experimental/resident/src/index.ts'
-import { acceptAllResolver } from '../../../packages/experimental/resident/tests/charter-fixtures.ts'
-import { createEmbeddedMemoryTestPlugin } from '../../../packages/experimental/resident/tests/memory-fixture.ts'
 
+const { default: AgentPresets } = await loadFixtureModule('packages/preset/agent-preset-registry/src/index.ts') as typeof import('@moonweaveai/orsus-agent-preset-registry')
+const { createUserMessage } = await loadFixtureModule('packages/llm/llm/src/index.ts') as typeof import('@moonweaveai/orsus-llm')
+const { Config, TopicKey, apply: resident } = await loadFixtureModule('packages/experimental/resident/src/index.ts') as typeof import('../../../packages/experimental/resident/src/index.ts')
+const { acceptAllResolver } = await import('../../../packages/experimental/resident/tests/charter-fixtures.ts') as typeof import('../../../packages/experimental/resident/tests/charter-fixtures.ts')
+const { createEmbeddedMemoryTestPlugin } = await import('../../../packages/experimental/resident/tests/memory-fixture.ts') as typeof import('../../../packages/experimental/resident/tests/memory-fixture.ts')
 const FixtureMemory = createEmbeddedMemoryTestPlugin()
 const preset = 'resident-source-context-fixture'
 const accepted = 'Caliper 🧭 measured 12 mm.'
