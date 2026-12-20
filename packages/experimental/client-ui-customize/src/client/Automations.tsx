@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { AlertTriangle, Check, ChevronLeft, Clock, Copy, MoreHorizontal, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import {
   Dialog, IconCloseOutlineRegular, IconSearchOutlineRegular, Toast, kit,
+  PageHeader, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -13,8 +14,8 @@ import { useOutcomeNotice } from './outcome-notice.ts'
 import css from './Customize.module.css'
 
 const {
-  Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PageHeader, PeekFrame,
-  PersonAvatar, PersonPicker, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Skeleton, Switch, useResizable,
+  Badge, Button, Chip, EmptyState, ErrorState, I, KeyHintBar, Menu, OverlayPanel, PageFrame, PeekFrame,
+  PersonAvatar, PersonPicker, ResizeHandle, Segmented, SelectMenu, SettingCard, SettingItem, Switch, useResizable,
 } = kit
 
 type AutoFilter = 'all' | 'scheduled' | 'event' | 'manual'
@@ -116,10 +117,10 @@ function AutomationRowsSkeleton({ label }: { readonly label: string }): ReactNod
       {[0, 1, 2, 3, 4, 5].map(row => (
         <div key={row} className={css.autoCard}>
           <div className={css.sk}>
-            <Skeleton h={32} w={32} r={8} />
+            <Skeleton height={32} width={32} radius={8} />
             <div className={css.skText}>
-              <Skeleton h={13} w={130 + (row % 2) * 32} />
-              <Skeleton h={10} w={180 + (row % 3) * 24} />
+              <Skeleton height={13} width={130 + (row % 2) * 32} />
+              <Skeleton height={10} width={180 + (row % 3) * 24} />
             </div>
           </div>
         </div>
@@ -923,7 +924,7 @@ export function AutomationsPage({ t, useModel, commands }: AutomationsPageProps)
           style={{ boxSizing: 'border-box' }}
           footer={<KeyHintBar hints={[{ keys: ['N'], label: t('newAutomation') }]} />}
         >
-          <PageHeader title={t('automations')} desc={t('letAnAgentStartOnASchedule')} actions={headerActions} />
+          <PageHeader title={t('automations')} subtitle={t('letAnAgentStartOnASchedule')} actions={headerActions} />
           {!model.online && <div className={css.banner} data-v="warning" role="status">{t('youAreOfflineChangesSync')}</div>}
           {model.automations.length > 0 && (
             <div className={css.bar}>

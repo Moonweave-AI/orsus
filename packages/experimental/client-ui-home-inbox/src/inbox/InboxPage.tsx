@@ -4,6 +4,7 @@ import {
   EntityRichText, kit, IconCheckOutlineRegular, IconAlarmClockOutlineRegular, IconCloseOutlineRegular, IconInboxOutlineRegular,
   IconSearchOutlineRegular, IconChecklistOutlineRegular, IconCheckCheckOutlineRegular, IconFilterOutlineRegular,
   IconEllipsisOutlineRegular,
+  SkeletonRows, Tabs, type TabItem,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
 import type { ApprovalCards } from './approval-cards.ts'
@@ -245,7 +246,7 @@ export function InboxPage(props: InboxPageProps) {
         desc={t('approvalsAndQuestionsThatNeed')} />
     }
   }
-  const tabItem = (id: InboxStatusTab, label: string, showCount = true): kit.LabTab => {
+  const tabItem = (id: InboxStatusTab, label: string, showCount = true): TabItem => {
     const n = showCount ? countTab(id) : 0
     return n > 0 ? { id, label, count: n } : { id, label }
   }
@@ -286,7 +287,7 @@ export function InboxPage(props: InboxPageProps) {
               )}
             </div>
             <p className={css.sub}>{waiting > 0 ? t('waitingOnYou', { waiting }) : t('inboxScopeHint')}</p>
-            <kit.Tabs items={tabItems} value={tab} onChange={(id) => { setTab(id as InboxStatusTab); setChecked([]) }} />
+            <Tabs ariaLabel={t('inboxList')} tabs={tabItems} value={tab} onChange={(id) => { setTab(id as InboxStatusTab); setChecked([]) }} />
             <div className={css.catBar} role="group" aria-label={t('filterByCategory')}>
               <button
                 type="button"
@@ -373,7 +374,7 @@ export function InboxPage(props: InboxPageProps) {
             )}
           </div>
           <div className={css.scroll}>
-            {status === 'loading' && <kit.SkeletonRows n={5} avatar={28} label={t('loadingTheInbox')} />}
+            {status === 'loading' && <SkeletonRows rows={5} avatar label={t('loadingTheInbox')} />}
             {status === 'error' && (
               <kit.ErrorState title={t('couldNotLoadTheInbox')}
                 desc={t('checkTheConnectionAndTry')}

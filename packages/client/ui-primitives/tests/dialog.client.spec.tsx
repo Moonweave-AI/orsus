@@ -84,7 +84,7 @@ describe('Dialog', () => {
     expect(screen.getByRole('list', { name: 'Steps' }).querySelector('[aria-current="step"]')?.textContent).toContain('Two')
     fireEvent.click(screen.getByRole('tab', { name: 'B' }))
     expect(onChange).toHaveBeenCalledWith('b')
-    expect(screen.getByRole('tab', { name: 'A 2' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /A\s*2/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy()
     expect(screen.getByRole('dialog').style.getPropertyValue('--dialog-width')).toBe('500px')
   })

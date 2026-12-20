@@ -83,7 +83,7 @@ export function FolderView({ s, dir, phase, onOpenFile, onEnter, onRetry, onUplo
         <Button size="sm" v="secondary" icon={FolderPlus} disabled={ro} onClick={() => { setCreateKind('folder') }}>{t('newFolder')}</Button>
         <Button size="sm" v="secondary" icon={FilePlus2} disabled={ro} onClick={() => { setCreateKind('file') }}>{t('newFile')}</Button>
       </div>
-      {phase === 'loading' ? <div className={k('fl-pad')} aria-busy="true"><SkeletonRows n={7} avatar={20} delay={0} label={t('loading')} /></div>
+      {phase === 'loading' ? <div className={k('fl-pad')} aria-busy="true"><SkeletonRows rows={7} avatar delayMs={0} label={t('loading')} /></div>
         : phase === 'error' ? <div className={k('fl-pad')}><ErrorState title={t('cannotReadThisFolder')} desc={t('theFileServiceDidNot')} onRetry={onRetry} retryLabel={t('retry')} /></div>
           : items.length === 0 ? (
             <EmptyState

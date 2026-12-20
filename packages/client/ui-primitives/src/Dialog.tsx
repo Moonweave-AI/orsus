@@ -7,7 +7,7 @@ import type { CSSProperties, DragEvent, KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
 import { Button as LabButton } from './kit/Button.tsx'
-import { Tabs as LabTabs } from './kit/Tabs.tsx'
+import { Tabs } from './ds/Tabs.tsx'
 import { Modal } from './Modal.tsx'
 import css from './Dialog.module.css'
 
@@ -195,11 +195,11 @@ export function Dialog(props: DialogProps) {
       )}
       {tabs !== undefined && tabs.items.length > 0 && (
         <div className={css.tabs}>
-          <LabTabs
-            aria-label={tabs.label}
+          <Tabs
+            ariaLabel={tabs.label}
             value={tabs.value}
             onChange={tabs.onChange}
-            items={tabs.items}
+            tabs={tabs.items}
           />
         </div>
       )}

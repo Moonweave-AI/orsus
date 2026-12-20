@@ -83,14 +83,14 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
   return (
     <div className={css.ms} aria-busy="true" role="status" aria-label={t('loadingMessages')}>
       <aside className={css.rail}>
-        <div className={css.railHead}><h1><Skeleton w={56} h={18} delay={0} /></h1></div>
+        <div className={css.railHead}><h1><Skeleton width={56} height={18} delayMs={0} /></h1></div>
         <div className={css.list}>
           {Array.from({ length: 7 }, (_, index) => (
             <div className={css.sk} key={index}>
-              <Skeleton w={32} h={32} r={10} delay={0} />
+              <Skeleton width={32} height={32} radius={10} delayMs={0} />
               <span className={`${css.grow} ${css.col} ${css.gap1}`}>
-                <Skeleton w={`${50 + (index % 3) * 14}%`} h={12} delay={0} />
-                <Skeleton w={`${70 - (index % 4) * 8}%`} h={10} delay={0} />
+                <Skeleton width={`${50 + (index % 3) * 14}%`} height={12} delayMs={0} />
+                <Skeleton width={`${70 - (index % 4) * 8}%`} height={10} delayMs={0} />
               </span>
             </div>
           ))}
@@ -98,16 +98,16 @@ function LoadingShell({ t }: { readonly t: MessagesT }) {
       </aside>
       <div className={css.thread}>
         <div className={css.th}>
-          <Skeleton w={36} h={36} r={11} delay={0} />
-          <span className={`${css.col} ${css.gap1}`}><Skeleton w={160} h={14} delay={0} /><Skeleton w={280} h={10} delay={0} /></span>
+          <Skeleton width={36} height={36} radius={11} delayMs={0} />
+          <span className={`${css.col} ${css.gap1}`}><Skeleton width={160} height={14} delayMs={0} /><Skeleton width={280} height={10} delayMs={0} /></span>
         </div>
         <div className={css.scroll}>
           <div className={css.chat} style={{ gap: 28 }}>
             {[0, 1].map(index => (
               <div className={css.msg} key={index}>
-                <Skeleton w={28} h={28} r={9} delay={0} />
+                <Skeleton width={28} height={28} radius={9} delayMs={0} />
                 <span className={`${css.col} ${css.gap2} ${css.grow}`}>
-                  <Skeleton w={110} h={12} delay={0} /><Skeleton w="92%" h={14} delay={0} /><Skeleton w="70%" h={14} delay={0} />
+                  <Skeleton width={110} height={12} delayMs={0} /><Skeleton width="92%" height={14} delayMs={0} /><Skeleton width="70%" height={14} delayMs={0} />
                 </span>
               </div>
             ))}

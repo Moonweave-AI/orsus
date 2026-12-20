@@ -6,6 +6,7 @@ import {
   ConfirmDialog, IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconClockOutlineRegular,
   IconListPenOutlineRegular, IconNetworkOutlineRegular, IconPlusOutlineRegular, IconSearchOutlineRegular,
   IconTrashOutlineRegular, IconUserOutlineRegular, IconUsersOutlineRegular, IconWarningTriangleOutlineRegular, kit,
+  PageHeader, Skeleton,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -19,7 +20,7 @@ import type { PeopleT } from './locales.ts'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PageHeader, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow, Skeleton } = kit
+const { ApprovalBanner, AvatarStack, Badge, Button, CollapsedSummary, Dropdown, EmptyState, ErrorState, I, IconButton, KeyHintBar, PageFrame, PersonAvatar, PersonPicker, Segmented, SelectMenu, SettingRow } = kit
 const PencilIcon: kit.LabIcon = ({ size = 14 }) => <Pencil size={size} strokeWidth={1.5} aria-hidden="true" />
 const TeamsIcon: kit.LabIcon = ({ size = 14 }) => <Layers size={size} strokeWidth={1.5} aria-hidden="true" />
 const MessageIcon: kit.LabIcon = ({ size = 14 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
@@ -133,8 +134,8 @@ function OrgSkeleton({ label }: { readonly label: string }): ReactNode {
     <div className={css.cols} aria-busy="true" aria-label={label}>
       {[3, 3, 2, 2].map((count, column) => (
         <div key={column} className={css.colTeam}>
-          <Skeleton h={14} w="55%" />
-          {Array.from({ length: count }, (_, row) => <Skeleton key={row} h={64} r={12} />)}
+          <Skeleton height={14} width="55%" />
+          {Array.from({ length: count }, (_, row) => <Skeleton key={row} height={64} radius={12} />)}
         </div>
       ))}
     </div>
@@ -824,7 +825,7 @@ export function Org({ t, useModel, commands, openPeek, locale, openModelSettings
       <div className={css.page}>
         <PageHeader
           title={t('title')}
-          desc={empty
+          subtitle={empty
             ? t('subtitle.empty')
             : defaultTeam !== undefined
               ? t('subtitle.folded', { teams: teams.length, agents: counts.agents, people: counts.people, vacant: counts.vacant })

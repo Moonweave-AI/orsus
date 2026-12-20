@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   IconBranchOutlineRegular, IconCloseOutlineRegular, IconEditOutlineRegular, IconPlayOutlineRegular, IconShieldOutlineRegular,
   kit, useDismissOnOutsidePointer,
+  Skeleton, SkeletonRows,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, CheckpointEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import { CheckpointList, type CheckpointRequest } from './CheckpointList.tsx'
@@ -63,9 +64,9 @@ function statusLabel(t: SessionTranslate, status: SessionEntity['status']): stri
 function Loading({ t }: { readonly t: SessionTranslate }): ReactNode {
   return (
     <div className={css.loading} role="status" aria-busy="true" aria-label={t('loadingSession')}>
-      <kit.Skeleton w="60%" h={16} />
-      <kit.Skeleton w="40%" h={12} />
-      <kit.SkeletonRows n={3} label={t('loadingCheckpoints')} />
+      <Skeleton width="60%" height={16} />
+      <Skeleton width="40%" height={12} />
+      <SkeletonRows rows={3} label={t('loadingCheckpoints')} />
     </div>
   )
 }

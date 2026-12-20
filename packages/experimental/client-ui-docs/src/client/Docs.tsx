@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Docs main panel: the open page or database (Everything-is-a-Page), its comments column, banners, and dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit, Skeleton } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { CommentsPanel } from './Comments.tsx'
 import type { DocsController, DocsModel, Outcome } from './controller.ts'
@@ -15,7 +15,7 @@ import type { DocsT } from './locales.ts'
 import { buildTree, flatten } from './tree.ts'
 import css from './Docs.module.css'
 
-const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, Skeleton, en: labEn, zh: labZh } = kit
+const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, en: labEn, zh: labZh } = kit
 
 /** Services the registration injects. */
 export interface DocsInjected {
@@ -48,12 +48,12 @@ interface Notice {
 function PageSkeleton({ label }: { readonly label: string }): ReactNode {
   return (
     <div aria-busy="true" aria-label={label} className={css.skeleton}>
-      <Skeleton h={168} r={0} />
+      <Skeleton height={168} radius={0} />
       <div className={css.column}>
-        <Skeleton w="46%" h={32} />
-        {[96, 84, 90, 62].map(width => <Skeleton key={width} w={`${width}%`} h={14} />)}
-        <Skeleton w="30%" h={22} />
-        {[74, 88, 58].map(width => <Skeleton key={width} w={`${width}%`} h={14} />)}
+        <Skeleton width="46%" height={32} />
+        {[96, 84, 90, 62].map(width => <Skeleton key={width} width={`${width}%`} height={14} />)}
+        <Skeleton width="30%" height={22} />
+        {[74, 88, 58].map(width => <Skeleton key={width} width={`${width}%`} height={14} />)}
       </div>
     </div>
   )

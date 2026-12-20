@@ -2,7 +2,7 @@
 /** The lab primitives keep the design lab's data attributes, roles and accessible names. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IconPlusOutlineRegular, kit } from '../src/index.ts'
+import { IconPlusOutlineRegular, PageHeader, Skeleton, SkeletonRows, Tabs, kit } from '../src/index.ts'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
 
@@ -95,19 +95,15 @@ describe('lab Badge, Count and Chip', () => {
 })
 
 describe('lab Tabs and Segmented', () => {
-  it('selects a tab by id and shows a quiet count', () => {
+  it('selects a tab by id, shows counts, and skips disabled tabs', () => {
     const onChange = vi.fn()
-    render(<kit.Tabs value="a" onChange={onChange} items={[{ id: 'a', label: 'All', count: 4 }, { id: 'b', label: 'Mine', s: 'disabled' }]} />)
+    render(<Tabs ariaLabel="Views" value="a" onChange={onChange} tabs={[{ id: 'a', label: 'All', count: 4 }, { id: 'b', label: 'Mine' }, { id: 'c', label: 'Closed', disabled: true }]} />)
     expect(screen.getByRole('tab', { name: /All/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByText('4').getAttribute('data-v')).toBe('quiet')
+    expect(screen.getByText('4')).not.toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Closed' }))
+    expect(onChange).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('tab', { name: 'Mine' }))
     expect(onChange).toHaveBeenCalledWith('b')
-  })
-
-  it('renders tabs without a change handler', () => {
-    render(<kit.Tabs value="a" items={[{ id: 'a', label: 'All' }]} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'All' }))
-    expect(screen.getByRole('tab', { name: 'All' })).not.toBeNull()
   })
 
   it('reports the pressed option, labels the group and keeps text for icon-less items', () => {
@@ -153,33 +149,33 @@ describe('lab Field', () => {
 describe('lab Skeleton and SkeletonRows', () => {
   it('stays unpainted until its delay elapses, then paints', () => {
     vi.useFakeTimers()
-    const { container } = render(<kit.Skeleton w={40} h={8} r={4} />)
+    const { container } = render(<Skeleton width={40} height={8} radius={4} />)
     const block = container.firstElementChild as HTMLElement
-    expect(block.style.visibility).toBe('hidden')
+    expect(block.className).toMatch(/pending/)
     act(() => { vi.advanceTimersByTime(300) })
-    expect(block.style.visibility).toBe('visible')
+    expect(block.className).not.toMatch(/pending/)
   })
 
   it('paints at once with a zero delay and cancels a pending paint on unmount', () => {
     vi.useFakeTimers()
-    const { container, unmount } = render(<kit.Skeleton delay={0} />)
-    expect((container.firstElementChild as HTMLElement).style.visibility).toBe('visible')
+    const { container, unmount } = render(<Skeleton delayMs={0} />)
+    expect((container.firstElementChild as HTMLElement).className).not.toMatch(/pending/)
     unmount()
-    const pending = render(<kit.Skeleton />)
+    const pending = render(<Skeleton />)
     pending.unmount()
     expect(vi.getTimerCount()).toBe(0)
   })
 
   it('renders labelled loading rows with a shared delay', () => {
-    render(<kit.SkeletonRows n={2} avatar={20} delay={0} label="Loading" />)
+    render(<SkeletonRows rows={2} avatar delayMs={0} label="Loading" />)
     const region = screen.getByRole('status', { name: 'Loading' })
     expect(region.getAttribute('aria-busy')).toBe('true')
     expect(region.children).toHaveLength(2)
   })
 
   it('renders default loading rows', () => {
-    render(<kit.SkeletonRows label="Loading" />)
-    expect(screen.getByRole('status').children).toHaveLength(3)
+    render(<SkeletonRows label="Loading" />)
+    expect(screen.getByRole('status').children).toHaveLength(4)
   })
 })
 
@@ -202,11 +198,11 @@ describe('lab EmptyState, ErrorState and PageHeader', () => {
   })
 
   it('renders a page header with optional description and actions', () => {
-    const { rerender } = render(<kit.PageHeader title="Goals" desc="Quarter" actions={<button type="button">New</button>} />)
+    const { rerender } = render(<PageHeader title="Goals" subtitle="Quarter" actions={<button type="button">New</button>} />)
     expect(screen.getByRole('heading', { name: 'Goals' })).not.toBeNull()
     expect(screen.getByText('Quarter')).not.toBeNull()
     expect(screen.getByRole('button', { name: 'New' })).not.toBeNull()
-    rerender(<kit.PageHeader title="Goals" />)
+    rerender(<PageHeader title="Goals" />)
     expect(screen.queryByText('Quarter')).toBeNull()
   })
 

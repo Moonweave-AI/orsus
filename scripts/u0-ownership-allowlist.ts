@@ -23,24 +23,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     reason: 'duplicate EmptyState alongside src/ds/EmptyState.tsx; collapse after kit callers migrate',
   },
   {
-    rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/kit/PageHeader.tsx',
-    deleteInTask: 'Z01',
-    reason: 'duplicate PageHeader alongside src/ds/PageHeader.tsx; collapse after kit callers migrate',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/kit/Skeleton.tsx',
-    deleteInTask: 'Z01',
-    reason: 'duplicate Skeleton alongside src/ds/Skeleton.tsx; collapse after kit callers migrate',
-  },
-  {
-    rule: 'U0-G03',
-    key: 'dup-primitive:packages/client/ui-primitives/src/kit/Tabs.tsx',
-    deleteInTask: 'Z01',
-    reason: 'duplicate Tabs alongside src/ds/Tabs.tsx; collapse after kit callers migrate',
-  },
-  {
     rule: 'U0-G06',
     key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
     deleteInTask: 'Z01',
