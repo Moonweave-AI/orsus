@@ -74,14 +74,17 @@ function disambiguateMemberSlug(
   ) {
     return cleaned
   }
-  const prefix = cleaned.length > 0 && cleaned !== 'lead' ? cleaned.slice(0, 48) : 'worker'
+  const prefix = cleaned.length > 0 && cleaned !== 'lead'
+    ? cleaned.slice(0, 48).replace(/-+$/gu, '') || 'worker'
+    : 'worker'
   let index = 1
   while (index < 10_000) {
     const candidate = prefix === 'worker' ? `worker-${index}` : `${prefix}-worker-${index}`
     if (!blockedSlugs.has(candidate) && !existingNames.has(candidate)) return candidate
     index += 1
   }
-  return `${prefix.slice(0, 44)}-worker-${randomUUID().slice(0, 6)}`
+  const fallbackPrefix = prefix.slice(0, 44).replace(/-+$/gu, '') || 'worker'
+  return `${fallbackPrefix}-worker-${randomUUID().slice(0, 6)}`
 }
 
 /** Caller identity inside one implicit Team. */
@@ -724,6 +727,27 @@ export class TeamRoster {
       ...pickOrgFields(member),
       ...model === undefined ? {} : { model },
       diagnostics: [],
+    }
+  }
+
+  /**
+   * Validate a never-reused model-facing teammate name without mutating Team state.
+   * @param value - candidate teammate slug.
+   * @returns validated lower-kebab-case teammate name.
+   */
+  assertMemberName(value: string): string {
+    return this.memberName(value)
+  }
+
+  /**
+   * Fail loud before wave mutations when spawning `additionalCount` new members would exceed `maxMembers`.
+   * @param root - exact live Team Lead.
+   * @param additionalCount - number of new teammates the operation plans to spawn.
+   */
+  assertCanSpawn(root: Agent, additionalCount: number): void {
+    const state = this.journal.state(root)
+    if (state.members.length + additionalCount > this.maxMembers) {
+      throw new TeamError(`Team member limit ${this.maxMembers} reached`, 'TEAM_MEMBER_LIMIT')
     }
   }
 
