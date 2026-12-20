@@ -94,6 +94,89 @@ export interface OrderedSessionEventWatcher {
 
 const MAX_RETAINED_EVENT_GAPS = 1000
 
+/** Controls a keyed FIFO retry queue that retains failed items up to a bounded gap limit. */
+export interface OrderedRetryQueue<TItem, TGap> {
+  /**
+   * Append `item` to the FIFO tail for `key`.
+   * @param key - partition key whose items run serially.
+   * @param item - work item passed to the queue handler.
+   */
+  enqueue(key: string, item: TItem): void
+  /** Return retained failure gaps in arrival order. */
+  gaps(): readonly TGap[]
+  /** Replay retained failure gaps in order, keeping only items that still fail. */
+  replayGaps(): Promise<number>
+  /** Wait for all currently queued items to settle. */
+  drain(): Promise<void>
+  /** Clear pending queue handles and retained gap entries during disposal. */
+  clear(): void
+}
+
+/**
+ * Create a per-key FIFO retry queue that retains failed observations for bounded replay.
+ * @param run - async handler executed serially per key.
+ * @param toGap - builds a retained gap entry from a failed item and its thrown error.
+ * @param itemOf - extracts the item to retry from a retained gap entry.
+ * @param report - receives each rejected handler error.
+ * @param maxGaps - maximum retained failure gaps before dropping the oldest entry.
+ * @returns ordered retry queue handle.
+ */
+export function createOrderedRetryQueue<TItem, TGap>(
+  run: (item: TItem) => Promise<void>,
+  toGap: (item: TItem, error: unknown) => TGap,
+  itemOf: (gap: TGap) => TItem,
+  report: (error: unknown) => void,
+  maxGaps: number,
+): OrderedRetryQueue<TItem, TGap> {
+  const tails = new Map<string, Promise<void>>()
+  const retained: TGap[] = []
+  const recordGap = (gap: TGap): void => {
+    retained.push(gap)
+    if (retained.length > maxGaps) retained.shift()
+  }
+  const runOne = async (item: TItem): Promise<void> => {
+    try {
+      await run(item)
+    } catch (error: unknown) {
+      recordGap(toGap(item, error))
+      report(error)
+    }
+  }
+  return {
+    enqueue(key, item) {
+      const prev = tails.get(key) ?? Promise.resolve()
+      const next = prev.then(() => runOne(item))
+      tails.set(key, next)
+      void next.finally(() => {
+        if (tails.get(key) === next) tails.delete(key)
+      })
+    },
+    gaps: () => [...retained],
+    async replayGaps(): Promise<number> {
+      const snapshot = retained.splice(0, retained.length)
+      let replayed = 0
+      for (const gap of snapshot) {
+        const item = itemOf(gap)
+        try {
+          await run(item)
+          replayed += 1
+        } catch (error: unknown) {
+          recordGap(toGap(item, error))
+          report(error)
+        }
+      }
+      return replayed
+    },
+    async drain(): Promise<void> {
+      await Promise.allSettled([...tails.values()])
+    },
+    clear(): void {
+      tails.clear()
+      retained.length = 0
+    },
+  }
+}
+
 /**
  * Create a per-session FIFO watcher over `observe` so concurrent session events never run out of order
  * and rejected observations remain replayable instead of vanishing silently.
@@ -107,52 +190,19 @@ export function createOrderedSessionEventWatcher(
   report: (error: unknown) => void,
   maxGaps = MAX_RETAINED_EVENT_GAPS,
 ): OrderedSessionEventWatcher {
-  const tails = new Map<string, Promise<void>>()
-  const retained: SessionEventGap[] = []
-  const recordGap = (gap: SessionEventGap): void => {
-    retained.push(gap)
-    if (retained.length > maxGaps) retained.shift()
-  }
-  const runOne = async (session: BusSessionRef, event: SessionEvent): Promise<void> => {
-    try {
-      await observe(session, event)
-    } catch (error: unknown) {
-      recordGap({ session, event, error })
-      report(error)
-    }
-  }
+  const queue = createOrderedRetryQueue<{ readonly session: BusSessionRef; readonly event: SessionEvent }, SessionEventGap>(
+    ({ session, event }) => observe(session, event),
+    ({ session, event }, error) => ({ session, event, error }),
+    gap => ({ session: gap.session, event: gap.event }),
+    report,
+    maxGaps,
+  )
   return {
-    enqueue(session, event) {
-      const key = String(session.id)
-      const prev = tails.get(key) ?? Promise.resolve()
-      const next = prev.then(() => runOne(session, event))
-      tails.set(key, next)
-      void next.finally(() => {
-        if (tails.get(key) === next) tails.delete(key)
-      })
-    },
-    gaps: () => [...retained],
-    async replayGaps(): Promise<number> {
-      const snapshot = retained.splice(0, retained.length)
-      let replayed = 0
-      for (const gap of snapshot) {
-        try {
-          await observe(gap.session, gap.event)
-          replayed += 1
-        } catch (error: unknown) {
-          recordGap({ session: gap.session, event: gap.event, error })
-          report(error)
-        }
-      }
-      return replayed
-    },
-    async drain(): Promise<void> {
-      await Promise.allSettled([...tails.values()])
-    },
-    clear(): void {
-      tails.clear()
-      retained.length = 0
-    },
+    enqueue: (session, event) => { queue.enqueue(String(session.id), { session, event }) },
+    gaps: () => queue.gaps(),
+    replayGaps: () => queue.replayGaps(),
+    drain: () => queue.drain(),
+    clear: () => { queue.clear() },
   }
 }
 

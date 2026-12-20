@@ -5,12 +5,14 @@
  * @module @moonweaveai/orsus-experimental-channels/wechat-shared
  */
 
+import type { IncomingMessage } from 'node:http'
 import type { Clock } from '@moonweaveai/orsus-util-time'
 import { z } from 'zod'
 import { ChannelError } from './errors.ts'
 import { requestPlatform } from './platform-http.ts'
+import { decryptWecom, sha1Hex } from './signatures.ts'
 import type { ChannelHttpClient } from './types.ts'
-import { parseJson, waitWithClock } from './webhook-http.ts'
+import { HttpRefusal, parseDecimal, parseJson, secretsEqual, waitWithClock, withinReplayWindow } from './webhook-http.ts'
 
 /**
  * Longest text in UTF-16 code units guaranteed to stay within WeChat/WeCom's 2048-byte UTF-8 text limit
@@ -365,4 +367,59 @@ export async function runWechatJsonPost(
  */
 export function escapeXmlCdata(value: string): string {
   return `<![CDATA[${value.replaceAll(']]>', ']]]]><![CDATA[>')}]]>`
+}
+
+/** Parsed callback query parameters shared by WeCom and WeChat Customer Service webhooks. */
+export interface WecomCallbackQuery {
+  readonly signature: string
+  readonly timestamp: string
+  readonly nonce: string
+  readonly echostr: string | undefined
+}
+
+/**
+ * Parse and validate `msg_signature`, `timestamp`, `nonce`, and optional `echostr` from a WeCom/Kf webhook request.
+ * @param request - incoming HTTP callback request.
+ * @returns validated callback query parameters.
+ */
+export function parseWecomCallbackQuery(request: IncomingMessage): WecomCallbackQuery {
+  const params = new URL(request.url ?? '/', 'http://callback.invalid').searchParams
+  const single = (name: string): string | undefined => {
+    const values = params.getAll(name)
+    return values.length === 1 ? values[0] : undefined
+  }
+  const signature = single('msg_signature')
+  const timestamp = single('timestamp')
+  const nonce = single('nonce')
+  if (signature === undefined || timestamp === undefined || nonce === undefined) {
+    throw new HttpRefusal(400, 'callback query is incomplete')
+  }
+  // A base64 `+` that the sender left unencoded reads back as a space; base64 has no spaces of its own.
+  return { signature, timestamp, nonce, echostr: single('echostr')?.replaceAll(' ', '+') }
+}
+
+/**
+ * Verify a WeCom or WeChat Customer Service callback signature, replay window, AES payload, and receiver corp id.
+ * @param params - secrets, timing parameters, parsed query, and encrypted payload.
+ * @returns decrypted XML message text.
+ */
+export function verifyWecomCallback(params: {
+  readonly token: string
+  readonly corpId: string
+  readonly aesKey: Buffer
+  readonly nowMs: number
+  readonly replayWindowSeconds: number
+  readonly query: WecomCallbackQuery
+  readonly encrypted: string
+}): string {
+  const expected = sha1Hex([params.token, params.query.timestamp, params.query.nonce, params.encrypted].sort().join(''))
+  if (!secretsEqual(expected, params.query.signature.toLowerCase())) throw new HttpRefusal(401, 'invalid signature')
+  const timestamp = parseDecimal(params.query.timestamp)
+  if (timestamp === undefined || !withinReplayWindow(timestamp, params.nowMs, params.replayWindowSeconds)) {
+    throw new HttpRefusal(401, 'timestamp is outside the replay window')
+  }
+  const plain = decryptWecom(params.aesKey, params.encrypted)
+  if (plain === undefined) throw new HttpRefusal(400, 'callback payload could not be decrypted')
+  if (plain.receiveId !== params.corpId) throw new HttpRefusal(401, 'callback payload is for another receiver')
+  return plain.message
 }

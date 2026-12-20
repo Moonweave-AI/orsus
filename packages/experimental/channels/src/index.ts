@@ -185,6 +185,33 @@ function createSerializedCursorWriter(
   }
 }
 
+function readDurableCursorEntries<T>(
+  domain: ChannelThreadDomain,
+  key: string,
+  label: string,
+  warn: (message: string) => void,
+  parseEntry: (raw: unknown) => T | undefined,
+): Map<string, T> {
+  const entries = new Map<string, T>()
+  const raw = domain.table('cursors').get(key)?.cursor
+  if (raw === undefined) return entries
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) {
+      warn(`channels: ignored non-array durable ${label} cursor '${key}'`)
+      return entries
+    }
+    for (const item of parsed) {
+      if (!Array.isArray(item) || typeof item[0] !== 'string') continue
+      const value = parseEntry(item[1])
+      if (value !== undefined) entries.set(item[0], value)
+    }
+  } catch (_corruptCursor) {
+    warn(`channels: ignored unreadable durable ${label} cursor '${key}'`)
+  }
+  return entries
+}
+
 function createDurableDedupStore(
   domain: ChannelThreadDomain,
   key: string,
@@ -192,24 +219,13 @@ function createDurableDedupStore(
   pendingWrites: Set<Promise<void>>,
   warn: (message: string) => void,
 ): WebhookDedupStore {
-  const entries = new Map<string, number>()
-  const raw = domain.table('cursors').get(key)?.cursor
-  if (raw !== undefined) {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'number' && Number.isFinite(item[1])) {
-            entries.set(item[0], item[1])
-          }
-        }
-      } else {
-        warn(`channels: ignored non-array durable dedup cursor '${key}'`)
-      }
-    } catch (_corruptCursor) {
-      warn(`channels: ignored unreadable durable dedup cursor '${key}'`)
-    }
-  }
+  const entries = readDurableCursorEntries<number>(
+    domain,
+    key,
+    'dedup',
+    warn,
+    raw => (typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined),
+  )
   const persist = createSerializedCursorWriter(
     domain,
     key,
@@ -289,46 +305,28 @@ function createDurableWindowStore(
   pendingWrites: Set<Promise<void>>,
   warn: (message: string) => void,
 ): WechatWindowStore {
-  const entries = new Map<string, WechatWindowRecord>()
-  const raw = domain.table('cursors').get(key)?.cursor
-  if (raw !== undefined) {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) {
-        for (const item of parsed) {
-          if (
-            Array.isArray(item)
-            && typeof item[0] === 'string'
-            && typeof item[1] === 'object'
-            && item[1] !== null
-          ) {
-            const candidate = item[1] as { lastInboundAt?: unknown; expiresAt?: unknown; kind?: unknown; remaining?: unknown }
-            if (
-              typeof candidate.lastInboundAt === 'number'
-              && Number.isFinite(candidate.lastInboundAt)
-              && typeof candidate.expiresAt === 'number'
-              && Number.isFinite(candidate.expiresAt)
-              && (candidate.kind === '48h' || candidate.kind === '1m')
-              && typeof candidate.remaining === 'number'
-              && Number.isInteger(candidate.remaining)
-              && candidate.remaining >= 0
-            ) {
-              entries.set(item[0], {
-                lastInboundAt: candidate.lastInboundAt,
-                expiresAt: candidate.expiresAt,
-                kind: candidate.kind,
-                remaining: candidate.remaining,
-              })
-            }
-          }
-        }
-      } else {
-        warn(`channels: ignored non-array durable window cursor '${key}'`)
-      }
-    } catch (_corruptWindow) {
-      warn(`channels: ignored unreadable durable window cursor '${key}'`)
+  const entries = readDurableCursorEntries<WechatWindowRecord>(domain, key, 'window', warn, (raw) => {
+    if (typeof raw !== 'object' || raw === null) return undefined
+    const candidate = raw as { lastInboundAt?: unknown; expiresAt?: unknown; kind?: unknown; remaining?: unknown }
+    if (
+      typeof candidate.lastInboundAt !== 'number'
+      || !Number.isFinite(candidate.lastInboundAt)
+      || typeof candidate.expiresAt !== 'number'
+      || !Number.isFinite(candidate.expiresAt)
+      || (candidate.kind !== '48h' && candidate.kind !== '1m')
+      || typeof candidate.remaining !== 'number'
+      || !Number.isInteger(candidate.remaining)
+      || candidate.remaining < 0
+    ) {
+      return undefined
     }
-  }
+    return {
+      lastInboundAt: candidate.lastInboundAt,
+      expiresAt: candidate.expiresAt,
+      kind: candidate.kind,
+      remaining: candidate.remaining,
+    }
+  })
   const persist = createSerializedCursorWriter(
     domain,
     key,
@@ -583,20 +581,22 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
     logger: ctx.logger,
   })
 
+  const shutdown = async (): Promise<void> => {
+    active = false
+    await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
+    await service.dispose()
+    while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
+    await threadDomain.close()
+    await identityDomain.close()
+  }
+
   // Everything between opening the domains and registering teardown can fail or find the fiber already disposed;
   // the service and the domains must not outlive that.
   try {
     for (const plan of plans) await service.syncPrincipals(plan.adapter.id, plan.principals)
     if (resolved.email !== undefined) await service.syncPrincipals(EMAIL_ADAPTER_ID, resolved.email.principals)
     ctx.effect(function* () {
-      yield async () => {
-        active = false
-        await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
-        await service.dispose()
-        while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
-        await threadDomain.close()
-        await identityDomain.close()
-      }
+      yield shutdown
       for (const plan of plans) yield service.registerAdapter(plan.adapter)
       if (email !== undefined) {
         yield service.registerAdapter(email)
@@ -611,12 +611,7 @@ async function start(ctx: Context, config: Config, options: ChannelsPluginOption
       })
     }
   } catch (error: unknown) {
-    active = false
-    await Promise.allSettled(plans.map(plan => Promise.resolve().then(() => plan.onDispose?.())))
-    await service.dispose()
-    while (pendingWrites.size > 0) await Promise.allSettled([...pendingWrites])
-    await threadDomain.close()
-    await identityDomain.close()
+    await shutdown()
     throw error
   }
 }

@@ -14,7 +14,7 @@ import { z } from 'zod'
 import type { ResolvedWechatCustomerServiceConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'
 import { requireCredential, type CredentialSource } from './platform-http.ts'
-import { decryptWecom, sha1Hex, wecomAesKey } from './signatures.ts'
+import { wecomAesKey } from './signatures.ts'
 import type {
   ChannelAdapter,
   ChannelDelivery,
@@ -29,13 +29,10 @@ import {
   createMemoryDedupStore,
   guardWebhook,
   HttpRefusal,
-  parseDecimal,
   parseJson,
   readBoundedBody,
   respond,
   safeFlatXmlField,
-  secretsEqual,
-  withinReplayWindow,
   type WebhookDedupStore,
 } from './webhook-http.ts'
 import {
@@ -48,8 +45,10 @@ import {
   DEFAULT_WECHAT_RATE_LIMIT_RETRIES,
   DEFAULT_WECHAT_RETRY_BASE_DELAY_MS,
   exhaustWindowQuota,
+  parseWecomCallbackQuery,
   requireActiveWindow,
   runWechatJsonPost,
+  verifyWecomCallback,
   WECHAT_KF_RECALL_WINDOW_MS,
   WECHAT_KF_WELCOME_TTL_MS,
   WECHAT_MAX_TEXT_LENGTH,
@@ -482,41 +481,6 @@ async function loadKfSecrets(options: WechatCustomerServiceWebhookOptions): Prom
   return { corpId: corpId.value, token: token.value, aesKey }
 }
 
-interface KfQuery {
-  readonly signature: string
-  readonly timestamp: string
-  readonly nonce: string
-  readonly echostr: string | undefined
-}
-
-function queryOf(request: IncomingMessage): KfQuery {
-  const params = new URL(request.url ?? '/', 'http://callback.invalid').searchParams
-  const single = (name: string): string | undefined => {
-    const values = params.getAll(name)
-    return values.length === 1 ? values[0] : undefined
-  }
-  const signature = single('msg_signature')
-  const timestamp = single('timestamp')
-  const nonce = single('nonce')
-  if (signature === undefined || timestamp === undefined || nonce === undefined) {
-    throw new HttpRefusal(400, 'callback query is incomplete')
-  }
-  return { signature, timestamp, nonce, echostr: single('echostr')?.replaceAll(' ', '+') }
-}
-
-function verifyKfCallback(options: WechatCustomerServiceWebhookOptions, secrets: KfSecrets, query: KfQuery, encrypted: string): string {
-  const expected = sha1Hex([secrets.token, query.timestamp, query.nonce, encrypted].sort().join(''))
-  if (!secretsEqual(expected, query.signature.toLowerCase())) throw new HttpRefusal(401, 'invalid signature')
-  const timestamp = parseDecimal(query.timestamp)
-  if (timestamp === undefined || !withinReplayWindow(timestamp, options.clock.now().getTime(), options.config.replayWindowSeconds)) {
-    throw new HttpRefusal(401, 'timestamp is outside the replay window')
-  }
-  const plain = decryptWecom(secrets.aesKey, encrypted)
-  if (plain === undefined) throw new HttpRefusal(400, 'callback payload could not be decrypted')
-  if (plain.receiveId !== secrets.corpId) throw new HttpRefusal(401, 'callback payload is for another receiver')
-  return plain.message
-}
-
 /** HTTP callback handler returned by {@link createWechatCustomerServiceWebhook}, exposing graceful drain disposal. */
 export interface WechatCustomerServiceWebhookHandler {
   (request: IncomingMessage, response: ServerResponse): Promise<void>
@@ -702,12 +666,20 @@ export function createWechatCustomerServiceWebhook(
         throw new HttpRefusal(405, 'method not allowed')
       }
       if (isClosed()) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
-      const query = queryOf(request)
+      const query = parseWecomCallbackQuery(request)
       const secrets = await loadKfSecrets(options)
       if (isClosed()) throw new HttpRefusal(503, 'WeChat Customer Service adapter is unbound')
       if (request.method === 'GET') {
         if (query.echostr === undefined) throw new HttpRefusal(400, 'callback query is incomplete')
-        respond(response, 200, verifyKfCallback(options, secrets, query, query.echostr))
+        respond(response, 200, verifyWecomCallback({
+          token: secrets.token,
+          corpId: secrets.corpId,
+          aesKey: secrets.aesKey,
+          nowMs: options.clock.now().getTime(),
+          replayWindowSeconds: options.config.replayWindowSeconds,
+          query,
+          encrypted: query.echostr,
+        }))
         return
       }
       const rawBody = await readBoundedBody(request, options.config.maxBodyBytes)
@@ -715,7 +687,15 @@ export function createWechatCustomerServiceWebhook(
       assertSafeFlatXml(rawBody)
       const encrypted = safeFlatXmlField(rawBody, 'Encrypt')
       if (encrypted === undefined) throw new HttpRefusal(400, 'request body is not a WeChat Customer Service callback')
-      const xml = verifyKfCallback(options, secrets, query, encrypted)
+      const xml = verifyWecomCallback({
+        token: secrets.token,
+        corpId: secrets.corpId,
+        aesKey: secrets.aesKey,
+        nowMs: options.clock.now().getTime(),
+        replayWindowSeconds: options.config.replayWindowSeconds,
+        query,
+        encrypted,
+      })
       assertSafeFlatXml(xml)
       const msgType = safeFlatXmlField(xml, 'MsgType')
       const event = safeFlatXmlField(xml, 'Event')

@@ -12,7 +12,7 @@ import { z } from 'zod'
 import type { ResolvedWecomWechatConfig } from './config-platforms.ts'
 import { ChannelError } from './errors.ts'
 import { requestPlatform, requireCredential, type CredentialSource } from './platform-http.ts'
-import { decryptWecom, sha1Hex, wecomAesKey } from './signatures.ts'
+import { wecomAesKey } from './signatures.ts'
 import type {
   ChannelAdapter,
   ChannelDelivery,
@@ -32,12 +32,10 @@ import {
   readBoundedBody,
   respond,
   safeFlatXmlField,
-  secretsEqual,
   waitWithClock,
-  withinReplayWindow,
   type WebhookDedupStore,
 } from './webhook-http.ts'
-import { parseWechatErrCode } from './wechat-shared.ts'
+import { parseWechatErrCode, parseWecomCallbackQuery, verifyWecomCallback } from './wechat-shared.ts'
 
 /** Instance name of the WeCom WeChat adapter. */
 export const WECOM_WECHAT_ADAPTER_ID = 'wecom-wechat'
@@ -229,41 +227,21 @@ async function loadSecrets(options: WecomWechatWebhookOptions): Promise<Callback
   return { token: token.value, aesKey, corpId: corpId.value, agentId: agentId.value }
 }
 
-/** Query parameters that every callback request carries. */
-interface CallbackQuery {
-  readonly signature: string
-  readonly timestamp: string
-  readonly nonce: string
-  readonly echostr: string | undefined
-}
-
-function queryOf(request: IncomingMessage): CallbackQuery {
-  const params = new URL(request.url ?? '/', 'http://callback.invalid').searchParams
-  const single = (name: string): string | undefined => {
-    const values = params.getAll(name)
-    return values.length === 1 ? values[0] : undefined
-  }
-  const signature = single('msg_signature')
-  const timestamp = single('timestamp')
-  const nonce = single('nonce')
-  if (signature === undefined || timestamp === undefined || nonce === undefined) {
-    throw new HttpRefusal(400, 'callback query is incomplete')
-  }
-  // A base64 `+` that the sender left unencoded reads back as a space; base64 has no spaces of its own.
-  return { signature, timestamp, nonce, echostr: single('echostr')?.replaceAll(' ', '+') }
-}
-
-function verifyCallback(options: WecomWechatWebhookOptions, secrets: CallbackSecrets, query: CallbackQuery, encrypted: string): string {
-  const expected = sha1Hex([secrets.token, query.timestamp, query.nonce, encrypted].sort().join(''))
-  if (!secretsEqual(expected, query.signature.toLowerCase())) throw new HttpRefusal(401, 'invalid signature')
-  const timestamp = parseDecimal(query.timestamp)
-  if (timestamp === undefined || !withinReplayWindow(timestamp, options.clock.now().getTime(), options.config.replayWindowSeconds)) {
-    throw new HttpRefusal(401, 'timestamp is outside the replay window')
-  }
-  const plain = decryptWecom(secrets.aesKey, encrypted)
-  if (plain === undefined) throw new HttpRefusal(400, 'callback payload could not be decrypted')
-  if (plain.receiveId !== secrets.corpId) throw new HttpRefusal(401, 'callback payload is for another receiver')
-  return plain.message
+function verifyCallback(
+  options: WecomWechatWebhookOptions,
+  secrets: CallbackSecrets,
+  query: ReturnType<typeof parseWecomCallbackQuery>,
+  encrypted: string,
+): string {
+  return verifyWecomCallback({
+    token: secrets.token,
+    corpId: secrets.corpId,
+    aesKey: secrets.aesKey,
+    nowMs: options.clock.now().getTime(),
+    replayWindowSeconds: options.config.replayWindowSeconds,
+    query,
+    encrypted,
+  })
 }
 
 function inboundOf(xml: string, secrets: CallbackSecrets, members: ReadonlySet<string>): InboundChannelMessage | undefined {
@@ -317,7 +295,7 @@ export function createWecomWechatWebhook(
       throw new HttpRefusal(405, 'method not allowed')
     }
     if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
-    const query = queryOf(request)
+    const query = parseWecomCallbackQuery(request)
     const secrets = await loadSecrets(options)
     if (options.isActive?.() === false) throw new HttpRefusal(503, 'WeCom adapter is unbound')
     if (request.method === 'GET') {
