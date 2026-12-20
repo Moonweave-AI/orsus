@@ -10,6 +10,8 @@ import type {
   EpistemicStatus,
   FactVersionRecord,
   QualifiedNamespace,
+  RetainSessionSourceSummary,
+  RetainWindowSourceReceipt,
   RetentionStatus,
   SourceRef,
 } from './types.ts'
@@ -168,6 +170,19 @@ export type V9ReconcileCommitAction =
     readonly source_refs: readonly SourceRef[]
   }
 
+/** Atomic Retain checkpoint completion committed in the same transaction as V9 extraction and reconciliation. */
+export interface V9CheckpointCompletionInput {
+  readonly session_id: string
+  readonly seq_start: number
+  readonly seq_end: number
+  readonly passage_target_tokens: number
+  readonly passage_max_tokens: number
+  readonly reservation_token?: string | undefined
+  readonly source_receipt: RetainWindowSourceReceipt
+  readonly unresolved_transition_count?: number | undefined
+  readonly window_unresolved_transition_count?: number | undefined
+}
+
 /** Atomic V9 Phase 1-2 window commit payload guarded by scope epoch and ACL version. */
 export interface V9CommitWindowInput {
   readonly tenant_id: string
@@ -181,6 +196,7 @@ export interface V9CommitWindowInput {
   readonly model_fingerprint?: string | undefined
   readonly model_run_id?: string | null | undefined
   readonly now_iso: string
+  readonly checkpoint_completion?: V9CheckpointCompletionInput | undefined
 }
 
 /** Durable outcome of committing one V9 Phase 1-2 extraction & reconciliation window. */
@@ -195,6 +211,7 @@ export interface V9CommitWindowResult {
   readonly incidences_closed: number
   readonly passages_superseded: number
   readonly syntheses_marked_dirty: number
+  readonly completed_source_summary?: RetainSessionSourceSummary | undefined
 }
 
 /** Homogeneous multi-scale record returned from V9 dense, lexical, temporal, or ID lookups. */

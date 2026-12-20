@@ -222,6 +222,7 @@ export {
 } from './v9-types.ts'
 export type {
   V9ActiveConsolidationGraph,
+  V9CheckpointCompletionInput,
   V9CommitEpisodeInput,
   V9CommitWindowInput,
   V9CommitWindowResult,

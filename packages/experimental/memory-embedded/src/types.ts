@@ -147,6 +147,10 @@ export interface RetainCheckpoint {
   readonly passage_max_tokens: number
   readonly prepared_plan?: string | undefined
   readonly prepared_scope_epoch?: number | undefined
+  /** Attempt-scoped owner token holding an incomplete reservation. */
+  readonly reservation_owner?: string | undefined
+  /** ISO-8601 expiry after which another writer may reclaim an incomplete reservation. */
+  readonly reservation_expires_at?: string | undefined
   /** Cumulative unresolved transitions in completed windows of this deletion generation. */
   readonly unresolved_transition_count?: number | undefined
   /** Unresolved transitions in this completed interval. Absent while a new interval is pending. */
@@ -1153,6 +1157,8 @@ export interface DurableEmbeddedTombstone {
     | 'v9_episode'
     | 'v9_synthesis'
   readonly target_id: string
+  /** Optional revision scope for `v9_synthesis` tombstones; `null` or omitted applies to all revisions. */
+  readonly target_revision?: number | null | undefined
   readonly deletion_epoch: number
   readonly authorized_request_id: string
   readonly deleted_at: string

@@ -20,7 +20,7 @@ import { migrateUnifiedClsV9InTx } from './v9-unified-cls.ts'
 export type { EmbeddedJournalMode, OpenEmbeddedDbOptions, ResolvedEmbeddedMemorySpec }
 
 /** Monotonic schema version written by `@moonweaveai/orsus-experimental-memory-embedded`. */
-export const EMBEDDED_SCHEMA_VERSION = 21
+export const EMBEDDED_SCHEMA_VERSION = 22
 
 const SCHEMA_V1_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -910,6 +910,8 @@ CREATE TABLE IF NOT EXISTS retain_checkpoints (
   passage_target_tokens INTEGER NOT NULL CHECK (passage_target_tokens > 0),
   passage_max_tokens INTEGER NOT NULL CHECK (passage_max_tokens >= passage_target_tokens),
   completed_memcell_ids_json TEXT,
+  reservation_owner TEXT,
+  reservation_expires_at TEXT,
   PRIMARY KEY (tenant_id, namespace, session_id)
 ) STRICT;
 `
@@ -1390,6 +1392,24 @@ function initializeEmbeddedSchema(db: DatabaseSync, spec: ResolvedEmbeddedMemory
       db.prepare('UPDATE meta SET schema_version = 21 WHERE singleton = 1').run()
       db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (21, ?, ?)')
         .run('v9_syntheses_trust_taint', nowIso)
+    }
+    if (storedVersion < 22) {
+      const v9TombCols = new Set(db.prepare('PRAGMA table_info(v9_tombstones)').all().map(r => (typeof r['name'] === 'string' ? r['name'] : '')))
+      if (!v9TombCols.has('target_revision')) {
+        db.exec('ALTER TABLE v9_tombstones ADD COLUMN target_revision INTEGER')
+      }
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_v9_tombstones_target_rev
+        ON v9_tombstones (tenant_id, target_type, target_id, target_revision)`)
+      const cpCols = new Set(db.prepare('PRAGMA table_info(retain_checkpoints)').all().map(r => (typeof r['name'] === 'string' ? r['name'] : '')))
+      if (!cpCols.has('reservation_owner')) {
+        db.exec('ALTER TABLE retain_checkpoints ADD COLUMN reservation_owner TEXT')
+      }
+      if (!cpCols.has('reservation_expires_at')) {
+        db.exec('ALTER TABLE retain_checkpoints ADD COLUMN reservation_expires_at TEXT')
+      }
+      db.prepare('UPDATE meta SET schema_version = 22 WHERE singleton = 1').run()
+      db.prepare('INSERT INTO schema_migrations (version, name, applied_at) VALUES (22, ?, ?)')
+        .run('q03_r3_parity_and_fences', nowIso)
     }
   })
 }

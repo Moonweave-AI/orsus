@@ -47,6 +47,10 @@ export interface RetainCheckpoint {
   readonly passage_max_tokens: number
   readonly prepared_plan?: string | undefined
   readonly prepared_scope_epoch?: number | undefined
+  /** Attempt-scoped owner token holding an incomplete reservation. */
+  readonly reservation_owner?: string | undefined
+  /** ISO-8601 expiry after which another writer may reclaim an incomplete reservation. */
+  readonly reservation_expires_at?: string | undefined
   readonly completed_memcell_ids: readonly string[] | null
   readonly completed_source_receipt?: RetainWindowSourceReceipt | undefined
   readonly completed_source_summary?: RetainSessionSourceSummary | undefined
