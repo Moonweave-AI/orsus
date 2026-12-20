@@ -8,7 +8,9 @@ import { makeTranslate } from '@moonweaveai/orsus-client-test-runtime'
 import { en, zh } from '../src/client/locales.ts'
 import {
   createHarnessFleetController,
+  createHarnessFleetMonitor,
   EMPTY_HARNESS_FLEET_STATE,
+  toReadOnlyFleetActions,
   type HarnessFleetActions,
   type HarnessFleetDescriptor,
   type HarnessFleetDiffSummary,
@@ -742,5 +744,34 @@ describe('Harness Fleet Console UI & Store (Paradev + Paseo)', () => {
     fireEvent.click(container.querySelector('[data-split-tab="output"]') as Element)
     expect(container.querySelector('[data-steer-input]')).toBeNull()
     expect(container.querySelector('[data-steer-submit]')).toBeNull()
+  })
+
+  it('exposes only frozen read-only methods on createHarnessFleetMonitor and toReadOnlyFleetActions', () => {
+    const ctx = new Context()
+    const monitor = createHarnessFleetMonitor(ctx, {
+      listHarnesses: () => Promise.resolve([]),
+      listRuns: () => Promise.resolve({
+        harnesses: [],
+        runs: [],
+        fanOuts: [],
+        budget: { totalInputTokens: 0, totalOutputTokens: 0, totalTokens: 0, totalCostUsd: 0, byHarness: {} },
+      }),
+      getRunDiff: () => Promise.resolve({ filesChanged: 0, insertions: 0, deletions: 0, files: [], patch: '' }),
+    })
+    expect(Object.isFrozen(monitor)).toBe(true)
+    expect(Object.keys(monitor).sort()).toEqual(['loadRunDiff', 'refresh', 'store'])
+    for (const forbidden of [
+      'dispatchRun', 'fanOutRuns', 'steerRun', 'pauseRun', 'resumeRun', 'cancelRun',
+      'probeHarnesses', 'registerCustomHarness', 'removeCustomHarness',
+      'acceptFanOutWinner', 'acceptRunWorktree', 'discardRunWorktree', 'resolveFleetApproval',
+    ]) {
+      expect(forbidden in monitor, forbidden).toBe(false)
+    }
+
+    const projected = toReadOnlyFleetActions(makeActions())
+    expect(Object.isFrozen(projected)).toBe(true)
+    expect(Object.keys(projected).sort()).toEqual(['loadRunDiff', 'refresh'])
+    expect('cancelRun' in projected).toBe(false)
+    return ctx.fiber.dispose()
   })
 })

@@ -34,8 +34,8 @@ import {
   type SwarmTimelineActions,
 } from './swarm-timeline-store.ts'
 import {
-  createHarnessFleetController,
-  type HarnessFleetActions,
+  createHarnessFleetMonitor,
+  type HarnessFleetReadActions,
 } from './harness-fleet-store.ts'
 import type { SwarmSourceKind } from './swarm-data.ts'
 import { SwarmComposerChip, type SwarmComposerChipInjected } from './SwarmComposerChip.tsx'
@@ -172,7 +172,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
 
   const orgStore = createOrgSnapshotStore(ctx)
   const timeline = createSwarmTimelineController(ctx)
-  const harnessFleet = createHarnessFleetController(ctx)
+  const harnessFleet = createHarnessFleetMonitor(ctx)
   const swarmModes = createSwarmModeRegistry()
   const observatoryScope = createSnapshotStore<SwarmObservatoryScope>(DEFAULT_OBSERVATORY_SCOPE)
   const observatoryUi = createSnapshotStore<SwarmObservatoryUiState>(DEFAULT_OBSERVATORY_UI_STATE)
@@ -521,23 +521,10 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     refresh: timeline.refresh,
   }
 
-  const harnessFleetActions: HarnessFleetActions = {
+  const readOnlyFleetActions: HarnessFleetReadActions = Object.freeze({
     refresh: harnessFleet.refresh,
-    probeHarnesses: harnessFleet.probeHarnesses,
-    registerCustomHarness: harnessFleet.registerCustomHarness,
-    removeCustomHarness: harnessFleet.removeCustomHarness,
-    dispatchRun: harnessFleet.dispatchRun,
-    fanOutRuns: harnessFleet.fanOutRuns,
-    steerRun: harnessFleet.steerRun,
-    pauseRun: harnessFleet.pauseRun,
-    resumeRun: harnessFleet.resumeRun,
-    cancelRun: harnessFleet.cancelRun,
     loadRunDiff: harnessFleet.loadRunDiff,
-    acceptFanOutWinner: harnessFleet.acceptFanOutWinner,
-    ...(harnessFleet.acceptRunWorktree === undefined ? {} : { acceptRunWorktree: harnessFleet.acceptRunWorktree }),
-    ...(harnessFleet.discardRunWorktree === undefined ? {} : { discardRunWorktree: harnessFleet.discardRunWorktree }),
-    ...(harnessFleet.resolveFleetApproval === undefined ? {} : { resolveFleetApproval: harnessFleet.resolveFleetApproval }),
-  }
+  })
 
   const composerTrackActions: SwarmComposerTrackInjected = {
     hooks: {
@@ -572,10 +559,8 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       harnessFleet: harnessFleet.store,
     },
     timelineActions,
-    harnessFleetActions,
-    createSwarmSession,
+    harnessFleetActions: readOnlyFleetActions,
     openOrgPage,
-    decideApproval,
     setScope: (next) => { observatoryScope.set(next) },
     setActiveView: (view) => {
       const current = observatoryUi.getSnapshot()
@@ -606,6 +591,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       })
     },
   }
+  Object.freeze(pageActions)
 
   ctx.slots.inject(
     'conversation.input.left',

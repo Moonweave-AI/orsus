@@ -50,7 +50,9 @@ import { SwarmTimelineBar } from './SwarmTimelineBar.tsx'
 import type { SwarmTimelineActions, SwarmTimelineState } from './swarm-timeline-store.ts'
 import {
   EMPTY_HARNESS_FLEET_STATE,
+  toReadOnlyFleetActions,
   type HarnessFleetActions,
+  type HarnessFleetReadActions,
   type HarnessFleetState,
 } from './harness-fleet-store.ts'
 import { HarnessFleetView } from './views/HarnessFleetView.tsx'
@@ -129,7 +131,7 @@ export interface SwarmWorkbenchProps extends SwarmViewCallbacks {
   /** Optional live Orca-style Harness Fleet snapshot for the Harness Fleet tab. */
   readonly harnessFleet?: HarnessFleetState
   /** Optional interactive RPC controls for the Harness Fleet tab. */
-  readonly harnessFleetActions?: HarnessFleetActions
+  readonly harnessFleetActions?: HarnessFleetReadActions | HarnessFleetActions
   /** Optional callback opening a durable Orsus Session from a Harness Fleet workspace card. */
   readonly onOpenFleetSession?: (sessionId: import('@moonweaveai/orsus-session/types').SessionId) => void
   /** Optional initial top-level workbench mode (`'swarm'` or `'harnessFleet'`). */
@@ -610,7 +612,9 @@ export function SwarmWorkbench({
           ? (
             <HarnessFleetView
               state={harnessFleet ?? EMPTY_HARNESS_FLEET_STATE}
-              actions={harnessFleetActions}
+              actions={harnessFleetActions === undefined
+                ? undefined
+                : (readOnly ? toReadOnlyFleetActions(harnessFleetActions) : harnessFleetActions)}
               {...timeline === undefined ? {} : { timeline }}
               {...onOpenFleetSession === undefined ? {} : { onOpenSession: onOpenFleetSession }}
               readOnly={readOnly}

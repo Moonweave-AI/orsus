@@ -1048,23 +1048,21 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     })
     const statuses = createSnapshotStore<SessionStatusSnapshot>(new Map())
     const orgStore = createSnapshotStore<OrgSnapshot>(org)
-    const createSwarmSession = vi.fn().mockResolvedValue(undefined)
     const openOrgPage = vi.fn()
     const openSession = vi.fn()
     const props = {
       useSessions: bindSnapshotSelector(sessions),
       useSessionStatus: bindSnapshotSelector(statuses),
       useOrg: bindSnapshotSelector(orgStore),
-      createSwarmSession,
       openOrgPage,
       openSession,
       t,
     } as SwarmPageProps
-    return { props, createSwarmSession, openOrgPage, openSession }
+    return { props, openOrgPage, openSession }
   }
 
   it('shows live unified Org entities as a strictly read-only monitor (U10) with atomic snapshot counts', async () => {
-    const { props, createSwarmSession, openOrgPage } = makePageProps({})
+    const { props, openOrgPage } = makePageProps({})
     const { container } = render(<SwarmPage {...props} />)
 
     expect(container.querySelector('[data-readonly-monitor="true"]')).not.toBeNull()
@@ -1078,7 +1076,8 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
 
     // U10: No session launch, adoption, config, or approval mutation controls inside the Agent Cluster monitor.
     expect(screen.queryByRole('button', { name: new RegExp(en['page.newSwarmSession'], 'u') })).toBeNull()
-    expect(createSwarmSession).not.toHaveBeenCalled()
+    expect('createSwarmSession' in props).toBe(false)
+    expect('decideApproval' in props).toBe(false)
     for (const selector of [
       '[data-agent-action="configure"]',
       '[data-agent-action="adopt"]',
@@ -1318,7 +1317,6 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
       useSessionStatus: bindSnapshotSelector(statuses),
       useOrg: bindSnapshotSelector(orgStore),
       useSpaceScope: bindSnapshotSelector(spaceScopeStore),
-      createSwarmSession: vi.fn().mockResolvedValue(undefined),
       openOrgPage: vi.fn(),
       openSession: vi.fn(),
       t,
@@ -1434,9 +1432,26 @@ describe('SwarmPage unified Org Observatory & multi-surface launcher', () => {
     expect(injected.hooks?.scope?.getSnapshot()).toEqual({ kind: 'org' })
     expect(swarmWaveFocusStore.getSnapshot()).toBeNull()
 
-    // createSwarmSession in Personal prefers spaceScope.defaultWorkspaceId ('ws-personal') over items[0] ('ws-test').
-    await injected.createSwarmSession()
-    expect(createSession).toHaveBeenCalledWith({ workspaceId: 'ws-personal' })
+    // U10: Registered monitor slot exposes zero session/approval/fleet mutation methods.
+    expect(Object.isFrozen(injected)).toBe(true)
+    expect('createSwarmSession' in injected).toBe(false)
+    expect('decideApproval' in injected).toBe(false)
+    expect(injected.harnessFleetActions).toBeDefined()
+    expect(Object.isFrozen(injected.harnessFleetActions)).toBe(true)
+    expect(Object.keys(injected.harnessFleetActions ?? {}).sort()).toEqual(['loadRunDiff', 'refresh'])
+    for (const forbidden of [
+      'dispatchRun', 'fanOutRuns', 'steerRun', 'pauseRun', 'resumeRun', 'cancelRun',
+      'probeHarnesses', 'registerCustomHarness', 'removeCustomHarness',
+      'acceptFanOutWinner', 'acceptRunWorktree', 'discardRunWorktree', 'resolveFleetApproval',
+    ]) {
+      expect(forbidden in (injected.harnessFleetActions ?? {}), forbidden).toBe(false)
+    }
+
+    // Legitimate non-monitor launcher event in Personal prefers spaceScope.defaultWorkspaceId ('ws-personal') over items[0] ('ws-test').
+    window.dispatchEvent(new CustomEvent(LAUNCH_ORG_SWARM_EVENT, { detail: { mode: 'session' } }))
+    await vi.waitFor(() => {
+      expect(createSession).toHaveBeenCalledWith({ workspaceId: 'ws-personal' })
+    })
 
     await fiber.dispose()
   })

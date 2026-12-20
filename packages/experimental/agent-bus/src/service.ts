@@ -50,6 +50,7 @@ export class AgentBus implements AgentBusService {
   private readonly causes = new Map<string, OpenCause>()
   private readonly openTurn = new Map<string, number>()
   private readonly turnsOpen = new Set<string>()
+  private readonly deliveryLocks = new Map<EnvelopeId, Promise<void>>()
 
   /**
    * @param threadDomain - open `bus_thread` domain.
@@ -83,6 +84,7 @@ export class AgentBus implements AgentBusService {
     this.directory = undefined
     this.trustSources.length = 0
     this.causes.clear()
+    this.deliveryLocks.clear()
   }
 
   /** @inheritdoc */
@@ -585,31 +587,59 @@ export class AgentBus implements AgentBusService {
     })
   }
 
-  private async deliver(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<BusEnvelope> {
-    let current = envelope
-    for (const [index, recipient] of recipients.entries()) {
-      if (current.delivery.receipts[index]?.state === 'delivered') continue
-      let receipt: DeliveryReceipt
-      try {
-        receipt = recipient.kind === 'human'
-          ? await this.deliverHuman(current, recipient.principal)
-          : await this.deliverResident(current, recipient.resident)
-      } catch (error: unknown) {
-        receipt = {
-          recipient,
-          state: 'failed',
-          error: error instanceof Error ? error.message : 'delivery failed',
-        }
+  private async withDeliveryLock<T>(envelopeId: EnvelopeId, work: () => Promise<T>): Promise<T> {
+    const previous = this.deliveryLocks.get(envelopeId) ?? Promise.resolve()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const tail = previous.then(() => gate, () => gate)
+    this.deliveryLocks.set(envelopeId, tail)
+    await previous.catch(() => undefined)
+    try {
+      return await work()
+    } finally {
+      release()
+      if (this.deliveryLocks.get(envelopeId) === tail) {
+        this.deliveryLocks.delete(envelopeId)
       }
-      const receipts = current.delivery.receipts.map((item, itemIndex) => itemIndex === index ? receipt : item)
-      current = { ...current, delivery: { receipts, charges: current.delivery.charges } }
-      await this.envelopeDomain.table('envelope').put(current.id, current)
     }
-    this.notify(current)
-    if (current.delivery.receipts.some(receipt => receipt.state === 'failed')) {
-      throw new BusError('delivery-failed', `Delivery of ${current.id} failed for at least one recipient.`)
-    }
-    return current
+  }
+
+  private async deliver(envelope: BusEnvelope, recipients: readonly MemberRef[]): Promise<BusEnvelope> {
+    return this.withDeliveryLock(envelope.id, async () => {
+      this.assertRunning()
+      let current = this.envelopeDomain.table('envelope').get(envelope.id) ?? envelope
+      if (current.delivery.receipts.every(receipt => receipt.state === 'delivered')) return current
+      const targets = current.delivery.receipts.length === recipients.length
+        ? current.delivery.receipts.map(receipt => receipt.recipient)
+        : recipients
+      for (const [index, recipient] of targets.entries()) {
+        if (current.delivery.receipts[index]?.state === 'delivered') continue
+        let receipt: DeliveryReceipt
+        try {
+          receipt = recipient.kind === 'human'
+            ? await this.deliverHuman(current, recipient.principal)
+            : await this.deliverResident(current, recipient.resident)
+        } catch (error: unknown) {
+          receipt = {
+            recipient,
+            state: 'failed',
+            error: error instanceof Error ? error.message : 'delivery failed',
+          }
+        }
+        current = await this.envelopeDomain.table('envelope').update(current.id, latest => ({
+          ...latest,
+          delivery: {
+            receipts: latest.delivery.receipts.map((item, itemIndex) => itemIndex === index ? receipt : item),
+            charges: latest.delivery.charges,
+          },
+        }))
+      }
+      this.notify(current)
+      if (current.delivery.receipts.some(receipt => receipt.state === 'failed')) {
+        throw new BusError('delivery-failed', `Delivery of ${current.id} failed for at least one recipient.`)
+      }
+      return current
+    })
   }
 
   private async deliverResident(envelope: BusEnvelope, resident: ResidentId): Promise<DeliveryReceipt> {

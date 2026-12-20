@@ -39,6 +39,24 @@ describe('bus offboarding', () => {
     await h.ctx.fiber.dispose()
   })
 
+  it('delivers concurrent matching handoffs at most once and notifies listeners once', async () => {
+    const h = await setup()
+    const observed: string[] = []
+    h.bus.onEnvelope((envelope) => { observed.push(envelope.id) })
+    const thread = await h.bus.openThread(h.human, { topic: 'concurrent-handoff', participants: [h.agentB], budgetRef: 'budget' })
+    const draft = { to: h.agentB, act: 'handoff' as const, content: 'Single delivery', threadId: thread.id }
+    const [first, second] = await Promise.all([
+      h.bus.handoff('concurrent-op', h.human, draft),
+      h.bus.handoff('concurrent-op', h.human, draft),
+    ])
+    expect(second.id).toBe(first.id)
+    expect(second.delivery.receipts[0]?.state).toBe('delivered')
+    expect(h.followups).toHaveLength(1)
+    expect(observed).toHaveLength(1)
+    expect(h.bus.read(thread.id, h.human).envelopes).toHaveLength(1)
+    await h.ctx.fiber.dispose()
+  })
+
   it('retains a persisted handoff after delivery failure and retries the same envelope', async () => {
     const h = await setup()
     const thread = await h.bus.openThread(h.human, { topic: 'handoff', participants: [h.agentB], budgetRef: 'budget' })
