@@ -437,6 +437,7 @@ export interface ConfigEditorPort {
     readonly options: {
       readonly id: string
       readonly name: string
+      readonly disabled?: boolean
       readonly config?: Record<string, unknown>
     }
   }[]
@@ -1424,7 +1425,12 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         })
       }
       const entryId = `mcp-${serverName}`
-      let previousEntry: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> } | undefined
+      let previousEntry: {
+        readonly id: string
+        readonly name: string
+        readonly disabled?: boolean
+        readonly config?: Record<string, unknown>
+      } | undefined
       let removedPrevious = false
       let addedEntry = false
       let grantOutcome: ResidentGrantOutcome | void
@@ -1434,6 +1440,7 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
           previousEntry = {
             id: existing.options.id,
             name: existing.options.name,
+            ...(existing.options.disabled === undefined ? {} : { disabled: existing.options.disabled }),
             ...(existing.options.config === undefined ? {} : { config: { ...existing.options.config } }),
           }
           await editor.removeEntry(existing.options.id)
