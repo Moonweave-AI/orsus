@@ -15,7 +15,7 @@
   min-width: 0;
   padding: 42px 48px;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsx-cat-indigo-tint);
+  background: var(--dsw-cat-indigo-tint);
 }
 .brand strong { font-size: var(--dsw-font-size-20); line-height: 28px; font-weight: 500; }
 .brand svg { align-self: center; color: var(--dsw-alias-brand-accent); }

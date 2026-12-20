@@ -42,18 +42,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:apps/desktop/renderer/welcome.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsx-cat-amber-text, --dsx-ring, --dsx-shadow-rgb) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-agent-preset/src/client/AgentPresetSection.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css',
     deleteInTask: 'Z01',
     reason: 'retains --dsh-scrollbar-width (b5 scrollbar.css + scrollbar-styles.client.spec.ts:335) and --dsh-frame-{leading,trailing}-clearance (b3 AppFrame.module.css); retire together with b3/b5',
@@ -93,12 +81,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-sidebar/src/client/SidebarRoot.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui, --dsh-nav-fade, --dsh-sidebar-inline-padding) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-space/src/client/SpaceManagementFlows.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsx-cat-indigo-tint) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -189,24 +171,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--dsh-session-list-edge-inset, --dsh-session-list-scrollbar-offset, --dsh-session-list-scrollbar-width) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/web/src/boot-page.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--dsh-boot-arc, --dsh-boot-bg, --dsh-boot-border) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-command-palette/src/client/CommandPalette.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui, --dsx-cat-indigo-text, --dsx-cat-sky-text) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-people/src/client/Org.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
   },
   {
     rule: 'U0-G06',
