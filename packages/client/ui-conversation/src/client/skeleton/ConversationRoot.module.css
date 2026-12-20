@@ -370,17 +370,17 @@ button.sessionState {
   z-index: 0;
   width: min(
     10px,
-    calc((100% - var(--dsh-chat-content-width)) / 2 - 24px - 24px)
+    calc((100% - var(--dsw-chat-content-width)) / 2 - 24px - 24px)
   );
   cursor: col-resize;
 }
 
 .widthHandle[data-side='left'] {
-  right: calc(50% + var(--dsh-chat-content-width) / 2 + 24px);
+  right: calc(50% + var(--dsw-chat-content-width) / 2 + 24px);
 }
 
 .widthHandle[data-side='right'] {
-  left: calc(50% + var(--dsh-chat-content-width) / 2 + 24px);
+  left: calc(50% + var(--dsw-chat-content-width) / 2 + 24px);
 }
 
 /* The glow: a short 2px bar following the captured pointer's Y, centered in the strip
@@ -494,18 +494,18 @@ button.sessionState {
   min-height: 0;
 
   /* Main width controls publish the default and any saved width within the available column. */
-  --dsh-chat-content-width: var(
+  --dsw-chat-content-width: var(
     --dsh-chat-user-width,
     var(--dsh-chat-default-width, 688px)
   );
-  --dsh-composer-card-max-width: calc(var(--dsh-chat-content-width) + 32px);
+  --dsh-composer-card-max-width: calc(var(--dsw-chat-content-width) + 32px);
   --dsh-composer-side-clearance: 16px;
   --dsh-composer-dock-inset: 8px;
 }
 
 .embeddedBody {
   overflow: hidden;
-  --dsh-chat-content-width: min(calc(100% - 32px), 920px);
+  --dsw-chat-content-width: min(calc(100% - 32px), 920px);
   --dsh-composer-card-max-width: min(calc(100% - 16px), 952px);
   --dsh-composer-side-clearance: 8px;
   --dsh-composer-dock-inset: 8px;
@@ -674,11 +674,11 @@ button.sessionState {
 /* Live Full-Width appearance preference (Settings > Appearance > Full width). */
 :global(body[data-layout-full-width='true']) .body {
   --dsh-chat-default-width: 100%;
-  --dsh-chat-content-width: 100%;
+  --dsw-chat-content-width: 100%;
   --dsh-composer-card-max-width: 100%;
 }
 
 :global(body[data-layout-full-width='true']) .embeddedBody {
-  --dsh-chat-content-width: calc(100% - 32px);
+  --dsw-chat-content-width: calc(100% - 32px);
   --dsh-composer-card-max-width: calc(100% - 16px);
 }

@@ -78,8 +78,8 @@ describe('ToolRow.module.css summary line', () => {
   it('keeps suffix and file link sized from the secondary content tier', () => {
     for (const selector of ['.summarySuffix', '.fileLink']) {
       expect(declarations(selector)).toEqual(expect.arrayContaining([
-        'font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13))',
-        'line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px))',
+        'font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13))',
+        'line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px))',
       ]))
     }
   })

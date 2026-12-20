@@ -27,7 +27,7 @@
      user bubble and rides the same Settings font-size axis (14/22 at the
      default); the `/goal` command chip, set in the code face by the shared
      projection, is what marks the line as a command. */
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--dsw-content-font-size, 14px);
+  line-height: calc(22px + var(--dsw-content-font-delta, 0px));
   white-space: pre-wrap;
 }

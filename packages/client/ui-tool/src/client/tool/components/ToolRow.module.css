@@ -3,7 +3,7 @@
    The Settings font-size preference rides the body-published axis: the shared
    DisclosureRow chrome scales the row height and leading glyph by the body px
    delta; the title and the summary texts here read the secondary tier
-   (--dsh-content-font-size-secondary: one step under the body — setting −1 at
+   (--dsw-content-font-size-secondary: one step under the body — setting −1 at
    ≤14, setting −2 above), matching think text. */
 
 .root {
@@ -56,8 +56,8 @@
   flex: none;
   margin-left: var(--dsw-space-1);
   white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
 }
 
 /* Diff-row +/- totals: the code font, matching the diff body the numbers
@@ -69,7 +69,7 @@
 .diffStat {
   margin-left: var(--dsw-space-3);
   font-family: var(--dsw-font-family-code);
-  font-size: calc(var(--dsh-content-font-size-secondary, var(--dsw-font-size-13)) - 2px);
+  font-size: calc(var(--dsw-content-font-size-secondary, var(--dsw-font-size-13)) - 2px);
   transform: translateY(0.5px);
 }
 
@@ -98,8 +98,8 @@
   background: none;
   font: inherit;
   text-align: left;
-  font-size: var(--dsh-content-font-size-secondary, var(--dsw-font-size-13));
-  line-height: calc(var(--dsw-leading-24) + var(--dsh-content-font-delta, 0px));
+  font-size: var(--dsw-content-font-size-secondary, var(--dsw-font-size-13));
+  line-height: calc(var(--dsw-leading-24) + var(--dsw-content-font-delta, 0px));
   color: inherit;
   text-decoration: underline dotted;
   text-decoration-color: currentColor;

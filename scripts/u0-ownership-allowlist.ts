@@ -60,57 +60,9 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/AssistantMarkdown.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-chat-content-width, --dsh-content-font-delta, --dsh-content-font-size) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/ChatGroupSeat.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-chat-flow-gap, --dsh-content-font-delta) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/ChatView.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-agent-indent, --dsh-chat-content-width, --dsh-chat-flow-gap) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/ContextInjectionRow.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/GenericCommandCard.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/MessageIconActions.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/MessageItem.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-chat-content-width, --dsh-compaction-header-height, --dsh-content-font-delta) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/ReasoningRow.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-delta-secondary, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/StatsPills.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta-secondary, --dsh-content-font-size-secondary) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -123,18 +75,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/TurnProcessNodeView.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-agent-indent) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/TurnTriggerNodeView.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-size) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-chat/src/client/chat/TurnUsagePanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -186,33 +126,9 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-message-feedback/src/client/MessageFeedbackActions.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-model-selection/src/client/ModelSelect.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-composer-model-icon-display, --dsh-composer-model-text-display) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/excel/ExcelBody.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/LoadingIndicator.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-sidebar-documentpreview/src/client/TextPreview.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); L04 panel scope; migrate in L04/Z01',
   },
   {
     rule: 'U0-G04',
@@ -231,12 +147,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-sidebar/src/client/SidebarRoot.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui, --dsh-nav-fade, --dsh-sidebar-inline-padding) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-skill/src/client/SkillRow.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -312,36 +222,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
   },
   {
     rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-tool/src/client/tool/components/AskQuestionCard.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-tool/src/client/tool/components/QuestionToolRow.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-tool/src/client/tool/components/ToolRow.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-tool/src/client/tool/toolviews/bash-sample.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-trajectory/src/client/TrajectoryTable.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta-secondary, --dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
     key: 'css-legacy-prefix:packages/client/ui-trajectory/src/client/TrajectoryToolbar.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-trajectory-toolbar-height) pending Z01 retirement',
@@ -363,18 +243,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/client/ui-user-questions/src/client/QuestionComposer.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-answer-field-padding, --dsh-chat-content-width, --dsh-composer-side-clearance) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-user-questions/src/client/QuestionReplyView.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-delta-secondary, --dsh-content-font-size) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-workflow-run/src/client/WorkflowRunPanel.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-delta, --dsh-content-font-delta-secondary, --dsh-content-font-size) pending Z01 retirement',
   },
   {
     rule: 'U0-G04',
@@ -405,18 +273,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     key: 'css-legacy-prefix:packages/experimental/client-ui-command-palette/src/client/CommandPalette.module.css',
     deleteInTask: 'Z01',
     reason: 'retains externally-bound/unmapped legacy tokens (--ds-font-family-ui, --dsx-cat-indigo-text, --dsx-cat-sky-text) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-cot-translation/src/client/Translation.module.css',
-    deleteInTask: 'Z01',
-    reason: 'retains externally-bound/font-axis or unmapped legacy tokens (--dsh-content-font-size-secondary) pending Z01 retirement',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/experimental/client-ui-docs/src/client/Docs.module.css',
-    deleteInTask: 'Z01',
-    reason: 'cross-package legacy CSS prefix (--dsh-*, --ds-*, or --dsx-*); migrate in Z01',
   },
   {
     rule: 'U0-G04',

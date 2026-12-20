@@ -460,7 +460,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     expect(exercised.rereadTimeout).toBe(61_000)
     expect(exercised.resetTimeout).toBe(exercised.initialTimeout)
     expect(exercised.resetOverrides).not.toHaveProperty('timeoutMs')
-    await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue('--dsh-content-font-size')))
+    await expect.poll(() => page.evaluate(() => document.body.style.getPropertyValue('--dsw-content-font-size')))
       .toBe('17px')
     expect(exercised.renamedTitle).toBe(SHOWCASE_TITLE)
     expect(exercised.renameAdvanced).toBe(true)

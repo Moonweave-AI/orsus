@@ -35,19 +35,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: calc(16px + var(--dsh-content-font-delta, 0px));
-  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  width: calc(16px + var(--dsw-content-font-delta, 0px));
+  height: calc(16px + var(--dsw-content-font-delta, 0px));
   color: inherit;
 }
 
 .leading svg {
-  width: calc(14px + var(--dsh-content-font-delta, 0px));
-  height: calc(14px + var(--dsh-content-font-delta, 0px));
+  width: calc(14px + var(--dsw-content-font-delta, 0px));
+  height: calc(14px + var(--dsw-content-font-delta, 0px));
 }
 
 .leading svg[width="16"] {
-  width: calc(16px + var(--dsh-content-font-delta, 0px));
-  height: calc(16px + var(--dsh-content-font-delta, 0px));
+  width: calc(16px + var(--dsw-content-font-delta, 0px));
+  height: calc(16px + var(--dsw-content-font-delta, 0px));
 }
 
 .activityIcon,
@@ -90,7 +90,7 @@
 }
 
 .body {
-  --dsh-chat-flow-gap: 6px;
+  --dsw-chat-flow-gap: 6px;
   max-height: min(400px, 50vh);
   overflow-y: auto;
   overscroll-behavior-y: auto;
@@ -154,7 +154,7 @@
 }
 .content > * { flex-shrink: 0; }
 .content > :not([hidden]):not(:empty) ~ :not([hidden]):not(:empty) {
-  margin-top: var(--dsh-chat-flow-gap, 6px);
+  margin-top: var(--dsw-chat-flow-gap, 6px);
 }
 .expandedBody {
   max-height: none;
