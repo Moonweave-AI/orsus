@@ -477,7 +477,7 @@ export function MemoryExplorer({
 
   const engine = useMemoryEngineSettings({
     port, lease, t, showToast,
-    active: settingsOpen || filters.section === 'models',
+    active: true,
     onStorageChanged: () => {
       loadedQuery.current = null
       setSnapshot(null)

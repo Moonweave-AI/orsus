@@ -114,7 +114,8 @@ function permissionLabelKey(id: ScreenPermissionItem['id']): EnvironmentViewKey 
   }
 }
 
-const SETTINGS_LOAD_TIMEOUT_MS = 2_000
+// Must exceed environment-docker's DEFAULT_PROBE_TIMEOUT_MS (2000ms) and cold session creation.
+const SETTINGS_LOAD_TIMEOUT_MS = 10_000
 
 /**
  * Render `Settings › Computer use` (`Browser`, `Full screen`, and `Agents' computers`).
@@ -157,13 +158,21 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
     }
   }, [attempt, mounted, remote, resolveSessionId])
 
+  if (remote.getComputerUseSettings === undefined) {
+    return (
+      <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
+        <p role="status" className={css.settingsStatus}>{t('settings.unavailable')}</p>
+      </section>
+    )
+  }
+
   if (target?.remote !== remote || target.mounted !== mounted || target.id === null) {
     return (
       <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
         {target?.remote === remote && target.id === null ? (
           <>
             <p role="alert" className={css.settingsError}>{t('settings.loadFailed')}</p>
-            <Button size="sm" variant="ghost" onClick={() => { setTarget(undefined); setAttempt(value => value + 1) }}>
+            <Button className={css.settingsRetry} size="sm" variant="ghost" onClick={() => { setTarget(undefined); setAttempt(value => value + 1) }}>
               {t('settings.retry')}
             </Button>
           </>
@@ -386,7 +395,7 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     return (
       <section className={css.settingsRoot} aria-label={t('settings.sectionTitle')} data-testid="settings-computer-use-section">
         <p role="alert" className={css.settingsError}>{t('settings.loadFailed')}</p>
-        <Button size="sm" variant="ghost" onClick={() => { void load() }}>
+        <Button className={css.settingsRetry} size="sm" variant="ghost" onClick={() => { void load() }}>
           {t('settings.retry')}
         </Button>
       </section>
