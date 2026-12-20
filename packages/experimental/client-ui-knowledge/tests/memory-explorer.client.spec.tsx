@@ -471,7 +471,7 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(screen.queryByText('Stale continuation')).toBeNull()
   })
 
-  it('renders Linear sidebar, 2-view List|Graph toolbar, readable source titles, and default-closed inspector', async () => {
+  it('renders single-column 3-tab IA without 216px sidebar, static SVG graph, readable source titles, and default-closed inspector', async () => {
     const port = makePort()
     const lease = new AbortController()
     render(<MemoryExplorer port={port} lease={lease.signal} t={t} />)
@@ -480,8 +480,26 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(screen.getByText('Release planning')).toBeTruthy()
     expect(screen.queryByText('ses-1')).toBeNull()
 
-    // Strictly 2 top-level view tabs (List | Graph)
+    // Calm single-column 3-tab IA with zero legacy left <aside> sidebar
+    const explorer = document.querySelector('[data-memory-explorer]')
+    expect(explorer?.getAttribute('data-memory-ia')).toBe('three-tab')
+    expect(explorer?.getAttribute('data-memory-layout')).toBe('single-column')
+    expect(explorer?.querySelector('aside')).toBeNull()
+    expect(document.querySelectorAll('[data-memory-tab]').length).toBe(3)
+
+    // Strictly 2 view tabs (List | Graph) inside Remembered
     expect(document.querySelectorAll('[data-memory-view-tab]').length).toBe(2)
+
+    // Switching to Graph renders deterministic static SVG (zero canvas physics element)
+    fireEvent.click(document.querySelector('[data-memory-view-tab="graph"]')!)
+    expect(document.querySelector('[data-memory-static-graph]')).toBeTruthy()
+    expect(explorer?.querySelector('canvas')).toBeNull()
+    fireEvent.click(document.querySelector('[data-memory-view-tab="list"]')!)
+
+    // History tab exposes bitemporal as-of control
+    fireEvent.click(document.querySelector('[data-memory-tab="history"]')!)
+    expect(document.querySelector('[data-memory-history-asof]')).toBeTruthy()
+    fireEvent.click(document.querySelector('[data-memory-tab="remembered"]')!)
 
     // Contextual Inspector is closed by default until a row is clicked
     expect(screen.queryByLabelText(en['memory.aria.detail'])).toBeNull()
@@ -570,14 +588,13 @@ describe('Redesigned Production MemoryExplorer & MemoryGraphView', () => {
     expect(document.querySelector('[data-memory-sources-panel]')).toBeTruthy()
     expect(screen.getByText('Release planning')).toBeTruthy()
 
-    // Switch back to All -> Graph view (Global | Local)
+    // Switch back to All -> calm static SVG Graph view
     fireEvent.click(document.querySelector('[data-memory-nav="all"]')!)
     fireEvent.click(document.querySelector('[data-memory-view-tab="graph"]')!)
-    const canvas = await screen.findByRole('img', { name: en['memory.aria.graph'] })
-    expect(canvas.getAttribute('data-perf-nodes')).toBe('4')
-    expect(canvas.getAttribute('data-perf-edges')).toBe('1')
-    expect(screen.getByRole('tab', { name: en['memory.graph.scopeGlobal'] })).toBeTruthy()
-    expect(screen.getByRole('tab', { name: en['memory.graph.scopeLocal'] })).toBeTruthy()
+    const graphSvg = await screen.findByRole('img', { name: en['memory.aria.graph'] })
+    expect(graphSvg.getAttribute('data-memory-static-graph')).not.toBeNull()
+    expect(graphSvg.getAttribute('data-perf-nodes')).toBe('4')
+    expect(graphSvg.getAttribute('data-perf-edges')).toBe('1')
 
     // Create memory dialog
     fireEvent.click(screen.getByRole('button', { name: en['memory.toolbar.new'] }))

@@ -46,6 +46,8 @@ import * as peoplePlugin from '@moonweaveai/orsus-experimental-workspace-people'
 import * as workPlugin from '@moonweaveai/orsus-experimental-workspace-work'
 import * as knowledgePlugin from '@moonweaveai/orsus-experimental-workspace-knowledge'
 import * as commsPlugin from '@moonweaveai/orsus-experimental-workspace-comms'
+import { resolveCanonicalMemoryScopes } from '@moonweaveai/orsus-experimental-memory'
+import { OrsusMemoryEnginePlugin } from '@moonweaveai/orsus-experimental-memory-pipeline'
 import { parseDemoSeedArgs } from './seed-demo-helpers.ts'
 import { DEMO_SKILLS, DEMO_TEAMS } from './seed-people-demo.ts'
 import { seedSteps } from './seed-work-demo.ts'
@@ -71,6 +73,7 @@ export interface SeedV7Summary {
   readonly goals: number
   readonly sessions: number
   readonly inboxItems: number
+  readonly memories: number
 }
 
 interface AgentSeedSpec {
@@ -1499,6 +1502,116 @@ export async function seedV7Demo(
 
   await domain.flush()
   await ctx.fiber.dispose()
+
+  // Seed representative OrsusMem records (pipeline.v9 / memory-system.v3 / schema v21) at the exact path
+  // wired by org-system-profile/cordis.patch.yml so Memory renders populated data immediately on --state=seeded.
+  const memoryDbPath = join(resolved, 'memory', 'agent-memory.sqlite')
+  await mkdir(join(resolved, 'memory'), { recursive: true })
+  const memCtx = new Context()
+  const memOwner = ResidentId('scout')
+  const memScopes = resolveCanonicalMemoryScopes({
+    principalId: owner,
+    spaceId: space.id,
+    projectId: space.id,
+    residentId: memOwner,
+    sessionId: s1ProductId,
+  })
+  let seededMemories = 0
+  try {
+    await memCtx.plugin(OrsusMemoryEnginePlugin, {
+      storageMode: 'embedded',
+      path: memoryDbPath,
+      legacySqlitePath: join(resolved, 'memory', 'no-legacy.sqlite'),
+      localModelDir: join(resolved, 'models', 'memory'),
+    })
+    const memory = memCtx.get('memory')
+    if (memory !== undefined) {
+      await memory.remember({
+        resident: memOwner,
+        scope: memScopes.writeScopes.space,
+        kind: 'fact',
+        statement: 'Acme v2.0 ships on December 20 with embedded SQLite as the default local memory store.',
+        entities: ['Acme', 'v2.0', 'Embedded SQLite'],
+        entity: 'Acme',
+        predicate: 'default_memory_storage',
+        validFrom: new Date(now - 6 * DAY_MS),
+        source: { session: s1ProductId, seq: 1 },
+        trust: 'verified',
+        pinned: true,
+        relations: [{ sourceEntity: 'Acme', relation: 'uses', targetEntity: 'Embedded SQLite' }],
+      })
+      seededMemories += 1
+      await memory.remember({
+        resident: memOwner,
+        scope: memScopes.writeScopes.project,
+        kind: 'fact',
+        statement: 'Launch 2.0 release date moved from December 1 to December 20 after export QA findings.',
+        entities: ['Launch 2.0', 'Export QA'],
+        entity: 'Launch 2.0',
+        predicate: 'target_date',
+        validFrom: new Date(now - 2 * DAY_MS),
+        source: { session: s1ProductId, seq: 2 },
+        trust: 'verified',
+        relations: [{ sourceEntity: 'Launch 2.0', relation: 'depends_on', targetEntity: 'Export QA' }],
+      })
+      seededMemories += 1
+      await memory.remember({
+        resident: memOwner,
+        scope: memScopes.writeScopes.space,
+        kind: 'preference',
+        statement: 'Release notes should stay concise, under 300 words, with direct links to changed packages.',
+        entities: ['Release notes', 'Quill'],
+        entity: 'Release notes',
+        predicate: 'style',
+        validFrom: new Date(now - 10 * DAY_MS),
+        source: { session: s2ProductId, seq: 1 },
+        trust: 'internal',
+        relations: [{ sourceEntity: 'Quill', relation: 'authors', targetEntity: 'Release notes' }],
+      })
+      seededMemories += 1
+      await memory.remember({
+        resident: memOwner,
+        scope: memScopes.writeScopes.global,
+        kind: 'fact',
+        statement: 'Atlas requires tests to pass locally before opening a release pull request to main.',
+        entities: ['Atlas', 'Release PR'],
+        entity: 'Atlas',
+        predicate: 'review_policy',
+        validFrom: new Date(now - 14 * DAY_MS),
+        source: { session: s1ProductId, seq: 3 },
+        trust: 'verified',
+        relations: [{ sourceEntity: 'Atlas', relation: 'enforces', targetEntity: 'Release PR' }],
+      })
+      seededMemories += 1
+      await memory.remember({
+        resident: memOwner,
+        scope: memScopes.writeScopes.project,
+        kind: 'fact',
+        statement: 'ParadeDB PG17 serves as the optional shared multi-user memory backend.',
+        entities: ['Acme', 'ParadeDB PG17'],
+        entity: 'Acme',
+        predicate: 'shared_memory_backend',
+        validFrom: new Date(now - 4 * DAY_MS),
+        source: { session: s2ProductId, seq: 2 },
+        trust: 'verified',
+        relations: [{ sourceEntity: 'Acme', relation: 'supports', targetEntity: 'ParadeDB PG17' }],
+      })
+      seededMemories += 1
+      await memory.recordEpisode({
+        resident: memOwner,
+        scope: memScopes.writeScopes.space,
+        session: s1ProductId,
+        fromSeq: 1,
+        toSeq: 3,
+        summary: 'Reproduced the login timeout issue, added regression coverage, and aligned the v2.0 launch plan.',
+        commitments: [],
+        trust: 'verified',
+      })
+    }
+  } finally {
+    await memCtx.fiber.dispose()
+  }
+
   await writeProfileManifest(resolved, 'desktop', space.id, owner)
   await writeProfileManifest(resolved, 'web', space.id, owner)
 
@@ -1514,11 +1627,12 @@ export async function seedV7Demo(
     goals: 5,
     sessions: 2,
     inboxItems: 11,
+    memories: seededMemories,
   }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const { home, password, owner } = await parseDemoSeedArgs('seed-v7-demo')
   const summary = await seedV7Demo(home, password, owner)
-  process.stdout.write(`seed-v7-demo: seeded ${summary.spaceId} in ${home} (${summary.people} people, ${summary.workActions} work, ${summary.docs} docs, ${summary.files} files, ${summary.conversations} conversations, ${summary.goals} goals, ${summary.sessions} sessions, ${summary.inboxItems} inbox)\n`)
+  process.stdout.write(`seed-v7-demo: seeded ${summary.spaceId} in ${home} (${summary.people} people, ${summary.workActions} work, ${summary.docs} docs, ${summary.files} files, ${summary.conversations} conversations, ${summary.goals} goals, ${summary.sessions} sessions, ${summary.inboxItems} inbox, ${summary.memories} memories)\n`)
 }

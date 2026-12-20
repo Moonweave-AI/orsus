@@ -9,7 +9,6 @@ import type {
   MemoryExplorerDeletionReceipt,
   MemoryExplorerFact,
   MemoryExplorerFactHistoryResult,
-  MemoryExplorerGraphQueryResult,
   MemoryExplorerLayer,
   MemoryExplorerListRequest,
   MemoryExplorerMentalModel,
@@ -29,7 +28,6 @@ import {
   hasActiveWorkspaceFilters,
   normalizeEntityKey,
   projectMemoryModel,
-  type CameraSnapshot,
   type GraphAppearancePrefs,
   type GraphPhysicsPrefs,
   type GraphScopeMode,
@@ -38,8 +36,9 @@ import {
   type MemoryViewMode,
   type MemoryWorkspaceFilters,
 } from './memory/state/model.ts'
-import { formatDateTime } from './memory/state/local-time.ts'
-import { MemorySidebar } from './memory/components/MemorySidebar.tsx'
+import { formatDateTime, toLocalDateTimeInput } from './memory/state/local-time.ts'
+import { MemoryTopNav } from './memory/components/MemoryTopNav.tsx'
+import { MemoryStaticGraphView } from './memory/components/MemoryStaticGraphView.tsx'
 import { MemoryToolbar } from './memory/components/MemoryToolbar.tsx'
 import { MemoryList } from './memory/components/MemoryList.tsx'
 import { MemoryMentalModelsView } from './memory/components/MemoryMentalModelsView.tsx'
@@ -48,7 +47,6 @@ import { MemoryCommandPalette } from './memory/components/MemoryCommandPalette.t
 import { MemoryCreateDialog } from './memory/components/MemoryCreateDialog.tsx'
 import { MemorySettingsDialog } from './memory/components/MemorySettingsDialog.tsx'
 import { downloadMemoryExport, useMemoryEngineSettings } from './memory/state/engine-settings.ts'
-import { GraphCanvas, type GraphCommand } from './memory/graph/GraphCanvas.tsx'
 import css from './memory/components/MemoryWorkspace.module.css'
 
 /** Primary workspace view mode exported for callers. */
@@ -190,7 +188,6 @@ export function MemoryExplorer({
 
   // Instance-scoped UI state (zero module-level singletons)
   const [view, setView] = useState<MemoryViewMode>('list')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [inspectorWidth, setInspectorWidth] = useState(320)
   const [selection, setSelection] = useState<MemorySelection>({ kind: 'none' })
@@ -207,20 +204,13 @@ export function MemoryExplorer({
     groupBy: 'date',
   })
 
-  // Graph state (Global | Local, hops, cameras, appearance, physics, time-travel)
+  // Graph state (Global | Local, hops, appearance, physics)
   const [graphScope, setGraphScope] = useState<GraphScopeMode>('global')
   const [localFocusId, setLocalFocusId] = useState<string | null>(null)
-  const [localHops, setLocalHops] = useState<1 | 2 | 3>(1)
+  const [localHops] = useState<1 | 2 | 3>(1)
   const [expandedNodeIds, setExpandedNodeIds] = useState<Set<string>>(() => new Set())
-  const [savedGlobalCam, setSavedGlobalCam] = useState<CameraSnapshot | null>(null)
-  const [savedLocalCam, setSavedLocalCam] = useState<CameraSnapshot | null>(null)
-  const [fullscreen, setFullscreen] = useState(false)
   const [appearance, setAppearance] = useState<GraphAppearancePrefs>(DEFAULT_GRAPH_APPEARANCE)
   const [physics, setPhysics] = useState<GraphPhysicsPrefs>(DEFAULT_GRAPH_PHYSICS)
-  const [graphCmd, setGraphCmd] = useState<GraphCommand | null>(null)
-  const [timeTravelOpen, setTimeTravelOpen] = useState(false)
-  const [timeTravelIndex, setTimeTravelIndex] = useState(Number.MAX_SAFE_INTEGER)
-  const [graphOverride, setGraphOverride] = useState<MemoryExplorerGraphQueryResult | null>(null)
 
   // Dialogs, Ask Memory, Engine Status & Fact History
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -260,19 +250,7 @@ export function MemoryExplorer({
     setNotice({ seq: toastSeqRef.current, text, ...(tone === undefined ? {} : { tone }) })
   }, [])
 
-  // Auto-collapse sidebar on narrow screens (< 1080px)
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-    const mq = window.matchMedia('(max-width: 1080px)')
-    const sync = (): void => {
-      if (mq.matches) setSidebarCollapsed(true)
-    }
-    sync()
-    mq.addEventListener('change', sync)
-    return () => { mq.removeEventListener('change', sync) }
-  }, [])
-
-  // Workspace keyboard shortcuts: ⌘K (Palette), ] (Inspector), Escape (Exit fullscreen)
+  // Workspace keyboard shortcuts: ⌘K (Palette), ] (Inspector)
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -287,14 +265,11 @@ export function MemoryExplorer({
       if (e.key === ']') {
         e.preventDefault()
         setInspectorOpen(open => !open)
-      } else if (e.key === 'Escape' && fullscreen) {
-        e.preventDefault()
-        setFullscreen(false)
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => { window.removeEventListener('keydown', onKey, true) }
-  }, [fullscreen])
+  }, [])
 
   const sectionLayer = useMemo((): MemoryExplorerLayer | undefined => {
     switch (filters.section) {
@@ -510,8 +485,6 @@ export function MemoryExplorer({
       setSelection({ kind: 'none' })
       setSearchSelection(null)
       setInspectorOpen(false)
-      setGraphOverride(null)
-      setTimeTravelOpen(false)
       setMentalModels([])
       setModelsRevision(n => n + 1)
       askController.current?.abort()
@@ -575,37 +548,6 @@ export function MemoryExplorer({
     }
   }, [lease, refreshingModels, port, showToast, t, fetchEngineStatus])
 
-  // Distinct sorted timestamps for bi-temporal graph time-travel
-  const timeTravelTimestamps = useMemo(() => {
-    const stamps = new Set<string>()
-    for (const edge of snapshot?.edges ?? []) {
-      if (edge.validFrom.length >= 10) stamps.add(edge.validFrom)
-      if (edge.invalidatedAt !== undefined && edge.invalidatedAt.length >= 10) stamps.add(edge.invalidatedAt)
-    }
-    return [...stamps].sort()
-  }, [snapshot?.edges])
-
-  const graphInstant = view === 'graph' && timeTravelOpen ? timeTravelTimestamps[timeTravelIndex] : undefined
-  useEffect(() => {
-    setGraphOverride(null)
-    if (graphInstant === undefined) return
-    const controller = new AbortController()
-    const signal = AbortSignal.any([lease, controller.signal])
-    const failed = (message: string): void => {
-      if (signal.aborted) return
-      setTimeTravelIndex(Number.MAX_SAFE_INTEGER)
-      showToast(message)
-    }
-    void port.queryGraph({
-      layer: serverQuery.layer, layers: serverQuery.layers, asOf: graphInstant, includeInvalidated: true, limit: 300,
-    }, signal).then((result) => {
-      if (signal.aborted) return
-      if (result.ok) setGraphOverride(result.value)
-      else failed(t(failureKey(result.error)))
-    }).catch(() => { failed(t('memory.loadError')) })
-    return () => { controller.abort() }
-  }, [graphInstant, port, lease, serverQuery, showToast, t])
-
   // Project live model & derived filtered views
   const selectedSearchFact = (factHistory?.factId === inspectedFactId
     ? factHistory.versions.find(fact => fact.id === inspectedFactId)
@@ -616,9 +558,9 @@ export function MemoryExplorer({
         && !snapshot.facts.some(item => item.id === selectedSearchFact.id)
         ? { ...snapshot, facts: [...snapshot.facts, selectedSearchFact] }
         : snapshot
-      return projectMemoryModel(selectedSnapshot, graphOverride, timeTravelOpen && timeTravelIndex < timeTravelTimestamps.length)
+      return projectMemoryModel(selectedSnapshot, null, false)
     },
-    [snapshot, selectedSearchFact, graphOverride, timeTravelOpen, timeTravelIndex, timeTravelTimestamps.length],
+    [snapshot, selectedSearchFact],
   )
 
   const highlightedEntities = useMemo(() => askResult?.seedEntities ?? [], [askResult])
@@ -1026,36 +968,7 @@ export function MemoryExplorer({
     setInspectorOpen(true)
   }, [model.nodeById, openGraph])
 
-  const handleSetGraphScope = useCallback((nextScope: GraphScopeMode, focusId: string | null, cam?: CameraSnapshot): void => {
-    if (cam !== undefined) {
-      if (graphScope === 'global') setSavedGlobalCam(cam)
-      else setSavedLocalCam(cam)
-    }
-    if (nextScope === 'local') {
-      const target = focusId ?? localFocusId ?? derived.graphNodes[0]?.id ?? null
-      if (target === null) return
-      setGraphScope('local')
-      setLocalFocusId(target)
-      setExpandedNodeIds(new Set())
-    } else {
-      setGraphScope('global')
-    }
-  }, [graphScope, localFocusId, derived.graphNodes])
-
-  const handleExpandNeighbors = useCallback((nodeId: string, neighborIds: readonly string[], cam?: CameraSnapshot): void => {
-    if (graphScope !== 'local') {
-      if (cam !== undefined) setSavedGlobalCam(cam)
-      setGraphScope('local')
-      setLocalFocusId(nodeId)
-    }
-    setExpandedNodeIds((prev) => {
-      const next = new Set(prev)
-      for (const id of neighborIds) next.add(id)
-      return next
-    })
-  }, [graphScope])
-
-  // Sidebar & Toolbar derived metadata
+  // Top nav & Toolbar derived metadata
   const pendingReviewCount = useMemo(
     () => model.governanceQueue.filter(item => item.status === 'pending').length,
     [model.governanceQueue],
@@ -1119,274 +1032,255 @@ export function MemoryExplorer({
       aria-busy={loading}
       data-memory-explorer=""
       data-memory-calm="true"
-      data-fullscreen={fullscreen || undefined}
+      data-memory-ia="three-tab"
+      data-memory-layout="single-column"
       className={css.workspace}
     >
-      <MemorySidebar
-        t={t}
-        collapsed={sidebarCollapsed}
-        section={filters.section}
-        allCount={derived.allCount}
-        modelCount={mentalModels.length}
-        recentCount={derived.recentCount}
-        pinnedCount={derived.pinnedCount}
-        reviewCount={pendingReviewCount}
-        procedureCount={model.proceduralSkills.length}
-        entityCount={model.nodes.length}
-        sourceCount={model.episodes.length}
-        layerCounts={derived.layerCounts}
-        communities={derived.communities}
-        onToggleCollapsed={() => { setSidebarCollapsed(c => !c) }}
-        onSelectSection={(nextSection: MemoryNavSection) => {
-          if (filters.section === nextSection) return
-          setSearchSelection(null)
-          setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
-          setInspectorOpen(false)
-          setSelection({ kind: 'none' })
-          setEditingFactId(null)
-          setTimeTravelOpen(false)
-          setTimeTravelIndex(Number.MAX_SAFE_INTEGER)
-          setGraphScope('global')
-          setLocalFocusId(null)
-          setExpandedNodeIds(new Set())
-          if (nextSection === 'review' || nextSection === 'procedures' || nextSection === 'sources' || nextSection === 'models') {
-            setView('list')
-          }
-        }}
-        onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
-        onOpenSettings={() => { setSettingsOpen(true) }}
-      />
-
       <div className={css.main}>
-        <MemoryToolbar
-          t={t}
-          title={toolbarTitle}
-          itemCount={toolbarCount}
-          view={view}
-          filters={filters}
-          inspectorOpen={inspectorOpen}
-          kindCounts={derived.kindCounts}
-          layerCounts={derived.layerCounts}
-          onSetView={setView}
-          onUpdateFilters={(patch) => { setFilters(prev => ({ ...prev, ...patch })) }}
-          onResetFilters={resetFilters}
-          onToggleInspector={() => { setInspectorOpen(o => !o) }}
-          onOpenCreate={() => { setCreateOpen(true) }}
-          onOpenPalette={() => { setPaletteInitialTab('ask'); setPaletteOpen(true) }}
-          onOpenSettings={() => { setSettingsOpen(true) }}
-          onSyncWorkspace={() => { handleSyncWorkspace(false) }}
-          onFlushSession={handleFlushSession}
-          flushingSession={flushingSession}
-          onConsolidate={handleConsolidate}
-          onExport={handleExport}
-        />
-
-        <div className={css.stage}>
-          {highlightedRecalledIds.size > 0 && (
-            <div className={css.asOfBanner} role="status" data-recalled-banner="">
-              <span className={css.asOfBannerLead}>
-                <MemoryIcon name="sparkles" size={14} />
-                <span>{t('memory.focus.recalledBanner', { count: highlightedRecalledIds.size })}</span>
-              </span>
-              <button
-                type="button"
-                className={css.popoverLinkBtn}
-                onClick={() => { setHighlightedRecalledIds(new Set()) }}
-              >
-                {t('memory.focus.clearRecalled')}
-              </button>
-            </div>
-          )}
-          {lastDeletionReceipt !== null && (
-            <div className={css.receiptBanner} role="status" data-deletion-receipt="">
-              <div className={css.receiptBannerHead}>
-                <div className={css.receiptBannerMeta}>
-                  <span className={css.inspSectionTitle}>{t('memory.receipt.heading')}</span>
-                  {lastDeletionReceipt.deletionReceiptId !== undefined && (
-                    <span className={`${css.statusBadge} ${css.propMono}`}>
-                      {t('memory.receipt.id', { id: lastDeletionReceipt.deletionReceiptId })}
-                    </span>
-                  )}
-                  {lastDeletionReceipt.deletionEpoch !== undefined && (
-                    <span className={`${css.statusBadge} ${css.propMono}`}>
-                      {t('memory.receipt.epoch', { epoch: lastDeletionReceipt.deletionEpoch })}
-                    </span>
-                  )}
-                </div>
+        <div className={css.singleCol}>
+          <MemoryTopNav
+            t={t}
+            section={filters.section}
+            allCount={derived.allCount}
+            modelCount={mentalModels.length}
+            recentCount={derived.recentCount}
+            pinnedCount={derived.pinnedCount}
+            reviewCount={pendingReviewCount}
+            procedureCount={model.proceduralSkills.length}
+            entityCount={model.nodes.length}
+            sourceCount={model.episodes.length}
+            layerCounts={derived.layerCounts}
+            communities={derived.communities}
+            onSelectSection={(nextSection: MemoryNavSection) => {
+              if (filters.section === nextSection) return
+              setSearchSelection(null)
+              setFilters(prev => ({ ...prev, section: nextSection, ...(nextSection.startsWith('layer:') ? { layers: [] } : {}) }))
+              setInspectorOpen(false)
+              setSelection({ kind: 'none' })
+              setEditingFactId(null)
+              setGraphScope('global')
+              setLocalFocusId(null)
+              setExpandedNodeIds(new Set())
+              if (nextSection === 'review' || nextSection === 'procedures' || nextSection === 'sources' || nextSection === 'models') {
+                setView('list')
+              }
+            }}
+            onOpenPalette={() => { setPaletteInitialTab('jump'); setPaletteOpen(true) }}
+            onOpenSettings={() => { setSettingsOpen(true) }}
+          />
+          {filters.section === 'sources' && (
+            <div className={css.historyBar} data-memory-history-bar="">
+              <label className={css.filterLabel} htmlFor="memory-history-asof">
+                {t('memory.history.asOfLabel')}
+              </label>
+              <input
+                id="memory-history-asof"
+                type="datetime-local"
+                className={css.historyBarInput}
+                data-memory-history-asof=""
+                value={filters.asOf === undefined ? '' : toLocalDateTimeInput(filters.asOf)}
+                onChange={(e) => {
+                  const val = e.target.value
+                  const parsed = val.length === 0 ? undefined : new Date(val)
+                  setFilters(prev => ({
+                    ...prev,
+                    asOf: parsed !== undefined && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : undefined,
+                  }))
+                }}
+              />
+              {filters.asOf !== undefined && filters.asOf.length > 0 && (
                 <button
                   type="button"
                   className={css.popoverLinkBtn}
-                  onClick={() => { setLastDeletionReceipt(null) }}
+                  onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
                 >
-                  {t('memory.receipt.dismiss')}
+                  {t('memory.inspector.asOfReset')}
+                </button>
+              )}
+            </div>
+          )}
+          <MemoryToolbar
+            t={t}
+            title={toolbarTitle}
+            itemCount={toolbarCount}
+            view={view}
+            filters={filters}
+            inspectorOpen={inspectorOpen}
+            kindCounts={derived.kindCounts}
+            layerCounts={derived.layerCounts}
+            onSetView={setView}
+            onUpdateFilters={(patch) => { setFilters(prev => ({ ...prev, ...patch })) }}
+            onResetFilters={resetFilters}
+            onToggleInspector={() => { setInspectorOpen(o => !o) }}
+            onOpenCreate={() => { setCreateOpen(true) }}
+            onOpenPalette={() => { setPaletteInitialTab('ask'); setPaletteOpen(true) }}
+            onOpenSettings={() => { setSettingsOpen(true) }}
+            onSyncWorkspace={() => { handleSyncWorkspace(false) }}
+            onFlushSession={handleFlushSession}
+            flushingSession={flushingSession}
+            onConsolidate={handleConsolidate}
+            onExport={handleExport}
+          />
+
+          <div className={css.stage}>
+            {highlightedRecalledIds.size > 0 && (
+              <div className={css.asOfBanner} role="status" data-recalled-banner="">
+                <span className={css.asOfBannerLead}>
+                  <MemoryIcon name="sparkles" size={14} />
+                  <span>{t('memory.focus.recalledBanner', { count: highlightedRecalledIds.size })}</span>
+                </span>
+                <button
+                  type="button"
+                  className={css.popoverLinkBtn}
+                  onClick={() => { setHighlightedRecalledIds(new Set()) }}
+                >
+                  {t('memory.focus.clearRecalled')}
                 </button>
               </div>
-              <span className={css.inspSub}>
-                {t('memory.receipt.counts', {
-                  facts: lastDeletionReceipt.purgedFactsCount,
-                  edges: lastDeletionReceipt.purgedEdgesCount,
-                  chunks: lastDeletionReceipt.purgedChunksCount,
-                  episodes: lastDeletionReceipt.purgedEpisodesCount,
-                  observations: lastDeletionReceipt.purgedObservationsCount,
-                  revalidated: lastDeletionReceipt.revalidatedSurvivorsCount,
-                })}
-              </span>
-              {lastDeletionReceipt.purgedProjections.length > 0 && (
+            )}
+            {lastDeletionReceipt !== null && (
+              <div className={css.receiptBanner} role="status" data-deletion-receipt="">
+                <div className={css.receiptBannerHead}>
+                  <div className={css.receiptBannerMeta}>
+                    <span className={css.inspSectionTitle}>{t('memory.receipt.heading')}</span>
+                    {lastDeletionReceipt.deletionReceiptId !== undefined && (
+                      <span className={`${css.statusBadge} ${css.propMono}`}>
+                        {t('memory.receipt.id', { id: lastDeletionReceipt.deletionReceiptId })}
+                      </span>
+                    )}
+                    {lastDeletionReceipt.deletionEpoch !== undefined && (
+                      <span className={`${css.statusBadge} ${css.propMono}`}>
+                        {t('memory.receipt.epoch', { epoch: lastDeletionReceipt.deletionEpoch })}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className={css.popoverLinkBtn}
+                    onClick={() => { setLastDeletionReceipt(null) }}
+                  >
+                    {t('memory.receipt.dismiss')}
+                  </button>
+                </div>
                 <span className={css.inspSub}>
-                  {t('memory.receipt.projections', {
-                    projections: lastDeletionReceipt.purgedProjections.join(', '),
+                  {t('memory.receipt.counts', {
+                    facts: lastDeletionReceipt.purgedFactsCount,
+                    edges: lastDeletionReceipt.purgedEdgesCount,
+                    chunks: lastDeletionReceipt.purgedChunksCount,
+                    episodes: lastDeletionReceipt.purgedEpisodesCount,
+                    observations: lastDeletionReceipt.purgedObservationsCount,
+                    revalidated: lastDeletionReceipt.revalidatedSurvivorsCount,
                   })}
                 </span>
-              )}
-              {lastDeletionReceipt.backupRetentionNotice !== undefined && (
-                <span className={css.inspSub}>{lastDeletionReceipt.backupRetentionNotice}</span>
-              )}
-            </div>
-          )}
-          {filters.asOf !== undefined && filters.asOf.length > 0 && (
-            <div className={css.asOfBanner} role="status" data-asof-banner="">
-              <span className={css.asOfBannerLead}>
-                <MemoryIcon name="history" size={14} />
-                <span>{t('memory.filter.asOfBanner', { time: formatDateTime(filters.asOf) })}</span>
-              </span>
-              <button
-                type="button"
-                className={css.popoverLinkBtn}
-                onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
-              >
-                {t('memory.inspector.asOfReset')}
-              </button>
-            </div>
-          )}
-          {filters.section === 'models' && modelsError !== null ? (
-            <div className={css.emptyCenter} role="alert">
-              <p className={css.emptyTitle}>{modelsError}</p>
-              <button type="button" className={css.actionBtn} onClick={() => { setModelsRevision(n => n + 1) }}>
-                {t('retry')}
-              </button>
-            </div>
-          ) : (loading && snapshot === null) || (filters.section === 'models' && readingModels && mentalModels.length === 0) ? (
-            <div className={css.emptyCenter} role="status">
-              <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
-              <p className={css.emptyBody}>{t('memory.loading')}</p>
-            </div>
-          ) : loadError !== null ? (
-            <div className={css.emptyCenter} role="alert">
-              <p className={css.emptyTitle}>{loadError}</p>
-              <button type="button" className={css.actionBtn} onClick={() => { void fetchSnapshot() }}>
-                {t('retry')}
-              </button>
-            </div>
-          ) : filters.section === 'models' ? (
-            <MemoryMentalModelsView
-              t={t}
-              models={mentalModels}
-              refreshing={refreshingModels}
-              refreshError={reflectError}
-              llmConfigured={engineStatus?.llm.configured ?? true}
-              onRefresh={() => { void handleTriggerReflect() }}
-              onOpenOrsusModelSettings={onOpenOrsusModelSettings}
-            />
-          ) : isSpecialListSection || view === 'list' ? (
-            <MemoryList
-              t={t}
-              section={filters.section}
-              facts={derived.listFacts}
-              nodes={derived.graphNodes}
-              episodes={model.episodes}
-              governanceQueue={model.governanceQueue}
-              proceduralSkills={model.proceduralSkills}
-              recalledFactIds={highlightedRecalledIds}
-              groupBy={filters.groupBy}
-              selection={selection}
-              filtering={hasActiveWorkspaceFilters(filters)}
-              hasNextPage={snapshot?.next !== undefined}
-              loadingMore={loadingMore || loading}
-              loadMoreError={loadMoreError}
-              onSelectFact={handleSelectFact}
-              onEditFact={handleEditFact}
-              onSelectNode={handleSelectSingleNode}
-              onExploreNodeLocal={handleExploreNodeLocal}
-              onClearSelection={handleClearSelection}
-              onPinFact={handlePinFact}
-              onPauseFact={handlePauseFact}
-              onVerifyFact={handleVerifyFact}
-              onForgetFact={handleForgetFact}
-              onRestoreFact={handleRestoreFact}
-              onBatchAction={handleBatchAction}
-              onResolveGovernance={handleResolveGovernance}
-              onReviewProcedure={handleReviewProcedure}
-              onLoadMore={handleTriggerLoadMore}
-              onClearFilters={resetFilters}
-              onOpenCreate={handleOpenCreate}
-              onForgetSource={handleForgetSource}
-              onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
-            />
-          ) : (
-            <GraphCanvas
-              t={t}
-              model={model}
-              nodes={derived.graphNodes}
-              edges={derived.graphEdges}
-              scope={graphScope}
-              localFocusId={localFocusId}
-              localHops={localHops}
-              fullscreen={fullscreen}
-              savedCamera={graphScope === 'global' ? savedGlobalCam : savedLocalCam}
-              selectedNodeIds={selectedNodeIds}
-              selectedEdgeId={selectedEdgeId}
-              matchedNodeIds={derived.matchedNodeIds}
-              highlightedEdgeIds={derived.highlightedEdgeIds}
-              appearance={appearance}
-              physics={physics}
-              filtering={hasActiveWorkspaceFilters(filters)}
-              command={graphCmd}
-              timeTravelOpen={timeTravelOpen}
-              timeTravelTimestamps={timeTravelTimestamps}
-              timeTravelIndex={Math.min(timeTravelIndex, timeTravelTimestamps.length)}
-              onSelectNode={handleSelectNode}
-              onSelectMultipleNodes={(ids) => {
-                setSelection({ kind: 'multi-nodes', ids })
-                setInspectorOpen(true)
-              }}
-              onSelectEdge={(edgeId) => {
-                setSelection({ kind: 'edge', id: edgeId })
-                setInspectorOpen(true)
-              }}
-              onSelectCommunity={(commId) => {
-                setSelection({ kind: 'community', id: commId })
-                setInspectorOpen(true)
-              }}
-              onClearSelection={() => { setSelection({ kind: 'none' }) }}
-              onSetScope={handleSetGraphScope}
-              onReturnGlobal={() => { setGraphScope('global') }}
-              onSetLocalHops={setLocalHops}
-              onExpandNeighbors={handleExpandNeighbors}
-              onSaveCamera={(sc, snap) => {
-                if (sc === 'global') setSavedGlobalCam(snap)
-                else setSavedLocalCam(snap)
-              }}
-              onToggleFullscreen={() => { setFullscreen(f => !f) }}
-              onToggleTimeTravel={() => {
-                setTimeTravelOpen((open) => {
-                  if (open) {
-                    setGraphOverride(null)
-                    setTimeTravelIndex(Number.MAX_SAFE_INTEGER)
-                  } else {
-                    setTimeTravelIndex(timeTravelTimestamps.length)
-                  }
-                  return !open
-                })
-              }}
-              onChangeTimeTravelIndex={setTimeTravelIndex}
-              onJumpLiveTime={() => {
-                setTimeTravelIndex(timeTravelTimestamps.length)
-                setGraphOverride(null)
-              }}
-              onClearFilters={resetFilters}
-              onInvalidateEdge={handleInvalidateEdge}
-            />
-          )}
+                {lastDeletionReceipt.purgedProjections.length > 0 && (
+                  <span className={css.inspSub}>
+                    {t('memory.receipt.projections', {
+                      projections: lastDeletionReceipt.purgedProjections.join(', '),
+                    })}
+                  </span>
+                )}
+                {lastDeletionReceipt.backupRetentionNotice !== undefined && (
+                  <span className={css.inspSub}>{lastDeletionReceipt.backupRetentionNotice}</span>
+                )}
+              </div>
+            )}
+            {filters.asOf !== undefined && filters.asOf.length > 0 && (
+              <div className={css.asOfBanner} role="status" data-asof-banner="">
+                <span className={css.asOfBannerLead}>
+                  <MemoryIcon name="history" size={14} />
+                  <span>{t('memory.filter.asOfBanner', { time: formatDateTime(filters.asOf) })}</span>
+                </span>
+                <button
+                  type="button"
+                  className={css.popoverLinkBtn}
+                  onClick={() => { setFilters(prev => ({ ...prev, asOf: undefined })) }}
+                >
+                  {t('memory.inspector.asOfReset')}
+                </button>
+              </div>
+            )}
+            {filters.section === 'models' && modelsError !== null ? (
+              <div className={css.emptyCenter} role="alert">
+                <p className={css.emptyTitle}>{modelsError}</p>
+                <button type="button" className={css.actionBtn} onClick={() => { setModelsRevision(n => n + 1) }}>
+                  {t('retry')}
+                </button>
+              </div>
+            ) : (loading && snapshot === null) || (filters.section === 'models' && readingModels && mentalModels.length === 0) ? (
+              <div className={css.emptyCenter} role="status">
+                <span className={css.emptyIcon}><MemoryIcon name="brain-circuit" size={24} /></span>
+                <p className={css.emptyBody}>{t('memory.loading')}</p>
+              </div>
+            ) : loadError !== null ? (
+              <div className={css.emptyCenter} role="alert">
+                <p className={css.emptyTitle}>{loadError}</p>
+                <button type="button" className={css.actionBtn} onClick={() => { void fetchSnapshot() }}>
+                  {t('retry')}
+                </button>
+              </div>
+            ) : filters.section === 'models' ? (
+              <MemoryMentalModelsView
+                t={t}
+                models={mentalModels}
+                refreshing={refreshingModels}
+                refreshError={reflectError}
+                llmConfigured={engineStatus?.llm.configured ?? true}
+                onRefresh={() => { void handleTriggerReflect() }}
+                onOpenOrsusModelSettings={onOpenOrsusModelSettings}
+              />
+            ) : isSpecialListSection || view === 'list' ? (
+              <MemoryList
+                t={t}
+                section={filters.section}
+                facts={derived.listFacts}
+                nodes={derived.graphNodes}
+                episodes={model.episodes}
+                governanceQueue={model.governanceQueue}
+                proceduralSkills={model.proceduralSkills}
+                recalledFactIds={highlightedRecalledIds}
+                groupBy={filters.groupBy}
+                selection={selection}
+                filtering={hasActiveWorkspaceFilters(filters)}
+                hasNextPage={snapshot?.next !== undefined}
+                loadingMore={loadingMore || loading}
+                loadMoreError={loadMoreError}
+                onSelectFact={handleSelectFact}
+                onEditFact={handleEditFact}
+                onSelectNode={handleSelectSingleNode}
+                onExploreNodeLocal={handleExploreNodeLocal}
+                onClearSelection={handleClearSelection}
+                onPinFact={handlePinFact}
+                onPauseFact={handlePauseFact}
+                onVerifyFact={handleVerifyFact}
+                onForgetFact={handleForgetFact}
+                onRestoreFact={handleRestoreFact}
+                onBatchAction={handleBatchAction}
+                onResolveGovernance={handleResolveGovernance}
+                onReviewProcedure={handleReviewProcedure}
+                onLoadMore={handleTriggerLoadMore}
+                onClearFilters={resetFilters}
+                onOpenCreate={handleOpenCreate}
+                onForgetSource={handleForgetSource}
+                onOpenSession={onOpenSession === undefined ? undefined : handleOpenSession}
+              />
+            ) : (
+              <MemoryStaticGraphView
+                t={t}
+                nodes={derived.graphNodes}
+                edges={derived.graphEdges}
+                selectedNodeIds={selectedNodeIds}
+                selectedEdgeId={selectedEdgeId}
+                matchedNodeIds={derived.matchedNodeIds}
+                highlightedEdgeIds={derived.highlightedEdgeIds}
+                onSelectNode={(id) => { handleSelectNode(id, false) }}
+                onSelectEdge={(edgeId) => {
+                  setSelection({ kind: 'edge', id: edgeId })
+                  setInspectorOpen(true)
+                }}
+                onClearSelection={() => { setSelection({ kind: 'none' }) }}
+              />
+            )}
+          </div>
         </div>
         {engineStatus !== null && (
           <button
@@ -1470,7 +1364,6 @@ export function MemoryExplorer({
           openGraph()
           setSelection({ kind: 'node', id: nodeId })
           setInspectorOpen(true)
-          setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'focus-node', nodeId }))
         }}
         onJumpCommunity={(commId) => {
           setFilters(prev => ({ ...prev, section: `comm:${commId}` }))
@@ -1482,7 +1375,6 @@ export function MemoryExplorer({
         onIlluminateInGraph={() => {
           openGraph()
           setGraphScope('global')
-          setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'fit' }))
         }}
       />
 
@@ -1504,7 +1396,7 @@ export function MemoryExplorer({
         onClose={() => { setSettingsOpen(false) }}
         onUpdateAppearance={(patch) => { setAppearance(prev => ({ ...prev, ...patch })) }}
         onUpdatePhysics={(patch) => { setPhysics(prev => ({ ...prev, ...patch })) }}
-        onReheatGraph={() => { setGraphCmd(prev => ({ seq: (prev?.seq ?? 0) + 1, kind: 'reheat' })) }}
+        onReheatGraph={() => {}}
         onSyncWorkspace={handleSyncWorkspace}
         onConsolidate={handleConsolidate}
         onExport={handleExport}
