@@ -278,7 +278,15 @@ interface RetainCheckpointDbRow extends Omit<RetainCheckpoint, DurableRetainChec
   readonly visible_source_summary: unknown
 }
 
-async function readRetainCheckpoint(
+/**
+ * Load the persisted Retain checkpoint row for one session inside an active transaction.
+ * @param client - Tenant-scoped PostgreSQL client.
+ * @param tenantId - Tenant identifier owning the checkpoint.
+ * @param namespace - Qualified namespace containing the session.
+ * @param sessionId - Session identifier to inspect.
+ * @returns The stored checkpoint, or `null` when none exists yet.
+ */
+export async function readRetainCheckpoint(
   client: PoolClient,
   tenantId: string,
   namespace: string,
@@ -471,14 +479,16 @@ export async function saveRetainCheckpointInTx(
     if (!validCancelledTransition && !reclaimingOrClaiming
       && (previous.completed_memcell_ids !== null
         || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === expectedEpoch))) {
-      if (checkpoint.completed_memcell_ids !== null
-        && reqOwner !== undefined
-        && previous.completed_memcell_ids !== null) {
-        throw new ConflictError('Retain window was already completed by another writer', {
-          sessionId,
-          seqStart: previous.seq_start,
-          seqEnd: previous.seq_end,
-        })
+      if (checkpoint.completed_memcell_ids !== null && previous.completed_memcell_ids !== null) {
+        const sameMemcells = checkpoint.completed_memcell_ids.length === previous.completed_memcell_ids.length
+          && checkpoint.completed_memcell_ids.every((id, index) => id === previous.completed_memcell_ids?.[index])
+        if (reqOwner !== undefined || !sameMemcells) {
+          throw new ConflictError('Retain window was already completed by another writer', {
+            sessionId,
+            seqStart: previous.seq_start,
+            seqEnd: previous.seq_end,
+          })
+        }
       }
       return previous
     }

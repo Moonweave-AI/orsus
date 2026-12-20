@@ -9,6 +9,7 @@
 import type { PoolClient } from 'pg'
 import {
   appendNamespaceChangeLog,
+  lockAdvisoryKeys,
   lockScopeStates,
   parsePgInt,
   PgConnectionManager,
@@ -16,6 +17,7 @@ import {
   toUtcDate,
 } from '../connection.ts'
 import {
+  ConflictError,
   DeletionEpochConflictError,
   EmbeddingSpaceError,
   ValidationError,
@@ -32,7 +34,7 @@ import type {
   RetainWindowSourceReceipt,
   TenantContext,
 } from '../types.ts'
-import { saveRetainCheckpointInTx } from './v3-memcells.ts'
+import { readRetainCheckpoint, saveRetainCheckpointInTx } from './v3-memcells.ts'
 
 /** Memory scale identifier matching `@moonweaveai/orsus-experimental-memory-embedded`. */
 export type PgV9Granularity = 'source_unit' | 'episode' | 'assertion' | 'synthesis'
@@ -956,6 +958,28 @@ export class V9UnifiedClsRepository {
         )
         if (cancelledRes.rows.some(r => r.status === 'cancelled')) {
           throw new DeletionEpochConflictError('A source observation Retain job was cancelled before commit')
+        }
+      }
+
+      if (input.checkpointCompletion !== undefined) {
+        // Lock Order Step 3: session advisory lock before reading checkpoint so concurrent completions serialize.
+        await lockAdvisoryKeys(client, 'session', [
+          JSON.stringify([ctx.tenantId, input.namespace, input.checkpointCompletion.sessionId]),
+        ])
+        const previous = await readRetainCheckpoint(
+          client,
+          ctx.tenantId,
+          input.namespace,
+          input.checkpointCompletion.sessionId,
+        )
+        if (previous !== null
+          && previous.completed_memcell_ids !== null
+          && input.checkpointCompletion.seqStart <= previous.seq_end) {
+          throw new ConflictError('Retain window was already completed by another writer', {
+            sessionId: input.checkpointCompletion.sessionId,
+            seqStart: previous.seq_start,
+            seqEnd: previous.seq_end,
+          })
         }
       }
 

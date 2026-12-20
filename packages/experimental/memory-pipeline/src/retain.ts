@@ -1034,30 +1034,11 @@ export async function flushSessionMemCells(
         expected_acl_version: state.acl_version,
         observation_ids: obsIds,
       }
-      if (checkpoint === null || checkpoint.completed_memcell_ids !== null || pendingSlice.length === 0) {
-        const reserved = await deps.storage.saveRetainCheckpoint(
-          {
-            tenant_id: tenantId,
-            namespace,
-            session_id: sessionId,
-            seq_start: targetFirst.sequence,
-            seq_end: targetLast.sequence,
-            passage_target_tokens: deps.config.retain.passage_target_tokens,
-            passage_max_tokens: deps.config.retain.passage_max_tokens,
-            completed_memcell_ids: null,
-          },
-          checkpointFence,
-        )
-        if (reserved.completed_memcell_ids !== null
-          || reserved.seq_start !== targetFirst.sequence
-          || reserved.seq_end !== targetLast.sequence) {
-          throw new MemoryPipelineError({
-            code: 'VERSION_CONFLICT',
-            message: 'Another writer holds a different Retain window reservation for this session',
-          })
-        }
-      }
-      const completed = await deps.storage.saveRetainCheckpoint(
+      const reservationOwner = randomUUID()
+      const reservationExpiresAt = new Date(
+        (deps.now ?? (() => new Date()))().getTime() + deps.config.retain.worker_lease_ms,
+      ).toISOString()
+      const reserved = await deps.storage.saveRetainCheckpoint(
         {
           tenant_id: tenantId,
           namespace,
@@ -1066,14 +1047,64 @@ export async function flushSessionMemCells(
           seq_end: targetLast.sequence,
           passage_target_tokens: deps.config.retain.passage_target_tokens,
           passage_max_tokens: deps.config.retain.passage_max_tokens,
-          completed_memcell_ids: [],
-          completed_source_receipt: receipt,
-          completed_source_summary: fallbackSummary,
-          unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
-          window_unresolved_transition_count: 0,
+          reservation_owner: reservationOwner,
+          reservation_expires_at: reservationExpiresAt,
+          completed_memcell_ids: null,
         },
         checkpointFence,
       )
+      if (reserved.completed_memcell_ids !== null
+        || reserved.seq_start !== targetFirst.sequence
+        || reserved.seq_end !== targetLast.sequence
+        || (reserved.reservation_owner !== undefined && reserved.reservation_owner !== reservationOwner)) {
+        throw new MemoryPipelineError({
+          code: 'VERSION_CONFLICT',
+          message: 'Another writer holds a different Retain window reservation for this session',
+        })
+      }
+      let reservationClosed = false
+      let completed: RetainCheckpoint
+      try {
+        completed = await deps.storage.saveRetainCheckpoint(
+          {
+            tenant_id: tenantId,
+            namespace,
+            session_id: sessionId,
+            seq_start: targetFirst.sequence,
+            seq_end: targetLast.sequence,
+            passage_target_tokens: deps.config.retain.passage_target_tokens,
+            passage_max_tokens: deps.config.retain.passage_max_tokens,
+            reservation_owner: reservationOwner,
+            completed_memcell_ids: [],
+            completed_source_receipt: receipt,
+            completed_source_summary: fallbackSummary,
+            unresolved_transition_count: checkpoint?.unresolved_transition_count ?? 0,
+            window_unresolved_transition_count: 0,
+          },
+          checkpointFence,
+        )
+        reservationClosed = true
+      } finally {
+        if (!reservationClosed) {
+          await deps.storage.saveRetainCheckpoint(
+            {
+              tenant_id: tenantId,
+              namespace,
+              session_id: sessionId,
+              seq_start: targetFirst.sequence,
+              seq_end: targetLast.sequence,
+              passage_target_tokens: deps.config.retain.passage_target_tokens,
+              passage_max_tokens: deps.config.retain.passage_max_tokens,
+              reservation_owner: reservationOwner,
+              reservation_expires_at: new Date(0).toISOString(),
+              completed_memcell_ids: null,
+            },
+            checkpointFence,
+          ).catch(() => {
+            // Best-effort release must not mask the original error or disturb a successor owner.
+          })
+        }
+      }
       const authoritativeSummary = completed.completed_source_summary ?? fallbackSummary
       return {
         namespace,

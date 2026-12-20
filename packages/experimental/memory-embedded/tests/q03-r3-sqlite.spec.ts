@@ -345,6 +345,90 @@ describe('Q03 R3 SQLite v22 regressions', () => {
     })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
     expect(storage.runInTransaction(db => db.prepare("SELECT count(*) AS n FROM v9_episodes WHERE episode_id = 'ep_stale_a'").get()))
       .toEqual({ n: 0 })
+
+    // MEM-FP-06: writer-b completes [1, 1]; delayed tokenless atomic completion and mismatched tokenless checkpoint both conflict.
+    await storage.commitV9ExtractionAndReconciliation({
+      tenant_id: tenantId,
+      namespace,
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs1.obsId],
+      episodes: [{
+        episode_id: 'ep_winner_b',
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        valid_from: '2026-12-01T10:01:00.000Z',
+        valid_to: null,
+        narrative_text: 'Winner B',
+        support_groups: [],
+      }],
+      actions: [],
+      now_iso: '2026-12-01T10:05:00.000Z',
+      checkpoint_completion: {
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_token: 'writer-b',
+        source_receipt: makeReceipt(1, 1, [1]),
+      },
+    })
+    await expect(storage.commitV9ExtractionAndReconciliation({
+      tenant_id: tenantId,
+      namespace,
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs1.obsId],
+      episodes: [{
+        episode_id: 'ep_tokenless_late',
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        valid_from: '2026-12-01T10:01:00.000Z',
+        valid_to: null,
+        narrative_text: 'Late tokenless write',
+        support_groups: [],
+      }],
+      actions: [],
+      now_iso: '2026-12-01T10:06:00.000Z',
+      checkpoint_completion: {
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        source_receipt: makeReceipt(1, 1, [1]),
+      },
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    expect(storage.runInTransaction(db => db.prepare("SELECT count(*) AS n FROM v9_episodes WHERE episode_id = 'ep_tokenless_late'").get()))
+      .toEqual({ n: 0 })
+    await expect(storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        completed_memcell_ids: ['ep_mismatched'],
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )).rejects.toMatchObject({ code: 'VERSION_CONFLICT' })
+    const idempotent = await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        completed_memcell_ids: ['ep_winner_b'],
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs1.obsId] },
+    )
+    expect(idempotent.completed_memcell_ids).toEqual(['ep_winner_b'])
   })
 
   it('Q03-R3-R03-013 allows retrying dead job with current-epoch receipt but rejects missing or stale-epoch receipt', async () => {
