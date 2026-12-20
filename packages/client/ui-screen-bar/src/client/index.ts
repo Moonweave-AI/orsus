@@ -1,9 +1,9 @@
 /**
- * Browser entrypoint for `@moonweaveai/orsus-experimental-client-ui-screen-bar`.
+ * Browser entrypoint for `@moonweaveai/orsus-client-ui-screen-bar`.
  * Registers the typed EN/ZH `screen-bar` locale dictionaries on `ctx.locale` and exports the
  * floating bar components, standalone mount helper, streaming voice pipeline, and Settings
  * `"Show again"` preferences store factory.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client
  */
 
 import type { Context } from '@moonweaveai/cordis'

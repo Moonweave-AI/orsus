@@ -3,13 +3,13 @@ description: "Floating full-screen control bar, review card, first-use permissio
 kind: "package-reference"
 ---
 
-# @moonweaveai/orsus-experimental-client-ui-screen-bar
+# @moonweaveai/orsus-client-ui-screen-bar
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-The floating bar receives the Desktop language with the session state. Changing the language preserves the voice connection and any pending review. This experimental dual-face package provides the floating 560 px full-screen control bar (`ScreenBar`, `ScreenBarApp`), attached `<= 360 px` review card (`ReviewCard`), first-use permissions sheet (`FirstUseSheet`), and streaming voice pipeline (`ScreenBarVoiceCapture`, `SpeculativeVoiceController`, `ScreenVoiceStreamBridge`). All product copy lives in typed English and Chinese dictionaries (`locales.ts`), styling consumes canonical `--dsw-*` theme tokens, and binary `OAF1` frames stream 16 kHz 20 ms PCM audio into Host `ctx.speechToText.openStream`.
+The floating bar receives the Desktop language with the session state. Changing the language preserves the voice connection and any pending review. This dual-face client package provides the floating 560 px full-screen control bar (`ScreenBar`, `ScreenBarApp`), attached `<= 360 px` review card (`ReviewCard`), first-use permissions sheet (`FirstUseSheet`), and streaming voice pipeline (`ScreenBarVoiceCapture`, `SpeculativeVoiceController`, `ScreenVoiceStreamBridge`). All product copy lives in typed English and Chinese dictionaries (`locales.ts`), styling consumes canonical `--dsw-*` theme tokens, and binary `OAF1` frames stream 16 kHz 20 ms PCM audio into Host `ctx.speechToText.openStream`.
 
 ## Table of Contents
 
@@ -56,7 +56,7 @@ The Host face (`src/index.ts`, `tsconfig.host.json`) exports validated Schemaste
 <a id="further-exploration"></a>
 ## Further Exploration
 
-[Full-screen computer-use session](../screen-session/README.md)
+[Full-screen computer-use session](../../experimental/screen-session/README.md)
 
 -----
 

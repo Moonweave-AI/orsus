@@ -98,7 +98,7 @@
     "sharp": "0.35.5",
     "typescript": "^6.0.3",
     "vite": "^6.4.3",
-    "@moonweaveai/orsus-client-ui-settings-account": "workspace:*",
-    "@moonweaveai/orsus-experimental-client-ui-screen-bar": "workspace:*"
+    "@moonweaveai/orsus-client-ui-screen-bar": "workspace:*",
+    "@moonweaveai/orsus-client-ui-settings-account": "workspace:*"
   }
 }

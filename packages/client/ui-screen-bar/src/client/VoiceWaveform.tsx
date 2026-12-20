@@ -1,7 +1,7 @@
 /**
  * 30 Hz live audio-level waveform rendered as crisp SVG bars during active voice capture.
  * Updates bar heights smoothly from measured RMS samples while honoring `prefers-reduced-motion`.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/VoiceWaveform
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/VoiceWaveform
  */
 
 import { useEffect, useRef } from 'react'

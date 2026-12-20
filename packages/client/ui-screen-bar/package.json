@@ -1,5 +1,5 @@
 {
-  "name": "@moonweaveai/orsus-experimental-client-ui-screen-bar",
+  "name": "@moonweaveai/orsus-client-ui-screen-bar",
   "description": "Floating full-screen control bar, review card, first-use permissions sheet, and streaming voice UI for computer use on this computer",
   "version": "0.2.0-beta.3",
   "publishConfig": {
@@ -8,7 +8,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Moonweave-AI/orsus.git",
-    "directory": "packages/experimental/client-ui-screen-bar"
+    "directory": "packages/client/ui-screen-bar"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -59,7 +59,6 @@
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-client-locale": "workspace:*",
     "@moonweaveai/orsus-client-ui-slots": "workspace:*",
-    "@moonweaveai/orsus-experimental-speech-to-text": "workspace:*",
     "@moonweaveai/orsus-user-approval": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "lucide-react": "1.76.0",

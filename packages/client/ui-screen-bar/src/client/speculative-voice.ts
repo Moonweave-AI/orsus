@@ -3,7 +3,7 @@
  * live interim partial transcript, 600 ms stable-partial speculative start (with clean cancellation
  * if speech continues), mid-run voice steering during `working`, `⌘D` push-to-talk / toggle shortcut,
  * and active cloud-speech provider metadata tracking.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/speculative-voice
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/speculative-voice
  */
 
 import type {

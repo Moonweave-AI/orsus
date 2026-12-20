@@ -39,7 +39,7 @@ release ID 取自原打包产物清单。打包时优先使用表单 `test_relea
 | --- | --- | --- |
 | <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/orsus-1.0.0-win-x64.exe">orsus-1.0.0-win-x64.exe</a> | 23 字节 | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
 | <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/win-x64/orsus-1.0.0-win-x64.exe.blockmap">orsus-1.0.0-win-x64.exe.blockmap</a> | 16 字节 | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
-| <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">nightly.yml</a> | 265 字节 | <code>166f2485565d11b282b3f68131d40eaf753dd4d8e72cbb18132fb8b5de065d6d</code> |
+| <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/win-x64/nightly.yml">nightly.yml</a> | 263 字节 | <code>b44e19df557ad240310a577ebbf64d91f654c77931409102a02f136fc4382895</code> |
 
 </details>
 

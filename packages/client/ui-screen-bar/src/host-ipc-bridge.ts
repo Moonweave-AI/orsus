@@ -2,7 +2,7 @@
  * Host-side IPC bridge connecting Electron Main (`DesktopScreenShell`) to `ctx.screenSession`,
  * `ScreenVoiceStreamBridge` (`ctx.speechToText.openStream`), `cua/activity` overlay events,
  * approval resolution, and Settings shortcut/first-use events.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/host-ipc-bridge
+ * @module @moonweaveai/orsus-client-ui-screen-bar/host-ipc-bridge
  */
 
 import { randomUUID } from 'node:crypto'

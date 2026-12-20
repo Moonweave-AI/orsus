@@ -12,9 +12,8 @@
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
-    { "path": "../../client/locale/tsconfig.client.json" },
-    { "path": "../../client/ui-slots" },
-    { "path": "../../interaction/user-approval" },
-    { "path": "../speech-to-text" }
+    { "path": "../locale/tsconfig.client.json" },
+    { "path": "../ui-slots" },
+    { "path": "../../interaction/user-approval" }
   ]
 }

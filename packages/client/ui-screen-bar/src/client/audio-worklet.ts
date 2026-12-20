@@ -3,8 +3,7 @@
  * and the end marker over one IPC channel. Same-world sinks can accept a dedicated port.
  */
 
-import type { SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
-import type { ScreenBarAudioFrameMetadata, ScreenBarAudioPortConfig } from '../types.ts'
+import type { ScreenBarAudioFrameMetadata, ScreenBarAudioPortConfig, SpeechSampleRate } from '../types.ts'
 
 /** Canonical target sample rate for Skydive-grade streaming speech capture (16 kHz). */
 export const SCREEN_BAR_PCM_SAMPLE_RATE: SpeechSampleRate = 16000

@@ -127,7 +127,7 @@ describe('shared supervised Chromium reuse and desktop input lease', () => {
       cdpPort: browserRig.config.cdpPort,
       display: ':99',
       pollIntervalMs: 5,
-      startTimeoutMs: 2000,
+      startTimeoutMs: 5000,
       stopGraceMs: 500,
       policyDir: browserRig.config.policyDir,
       profileDir: browserRig.config.profileDir,

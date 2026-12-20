@@ -86,7 +86,7 @@ it('builds the isolated macOS launcher without replacing the canonical app or re
     expect(exec.mock.calls.find(([, args]) => Array.isArray(args) && args[1] === 'CFBundleURLTypes')?.[1])
       .toEqual(['-replace', 'CFBundleURLTypes', '-json', '[]', join(locations.directory, 'Orsus Dev (Isolated).app', 'Contents', 'Info.plist')])
     expect(exec.mock.calls.find(([, args]) => Array.isArray(args) && args[1] === 'CFBundleIdentifier')?.[1])
-      .toEqual(expect.arrayContaining([expect.stringMatching(/^"com\.orsus\.harness\.dev\.[a-f0-9]{12}\.[a-f0-9]{12}"$/u)]))
+      .toEqual(expect.arrayContaining([expect.stringMatching(/^"com\.moonweaveai\.orsus\.dev\.[a-f0-9]{12}\.[a-f0-9]{12}"$/u)]))
   } finally {
     exec.mockReset()
   }

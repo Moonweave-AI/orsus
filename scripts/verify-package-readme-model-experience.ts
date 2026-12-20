@@ -154,7 +154,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/experimental/client-ui-customize': { kind: 'none', reason: 'The browser page reads plugins, connectors, and skills through the workspace store and registers no model-facing input.' },
   'packages/experimental/client-ui-space-views': { kind: 'none', reason: 'The browser slot dispatches saved views to renderers and registers no model-facing input.' },
   'packages/experimental/client-ui-command-palette': { kind: 'none', reason: 'The browser palette navigates pages and Sessions, runs registered commands, and presents search results without contributing model input.' },
-  'packages/experimental/client-ui-screen-bar': { kind: 'none', reason: 'Floating full-screen control bar and streaming voice UI; delegates execution and transcription to Host services without adding model context.' },
+  'packages/client/ui-screen-bar': { kind: 'none', reason: 'Floating full-screen control bar and streaming voice UI; delegates execution and transcription to Host services without adding model context.' },
   'packages/experimental/client-ui-work': { kind: 'none', reason: 'The Projects and Calendar pages read the workspace store in the browser and register no model-facing input.' },
   'packages/experimental/client-workspace-store': { kind: 'none', reason: 'The browser cache reads workspace entities through the Host Remote and registers no model-facing input.' },
   'packages/experimental/client-ui-knowledge': { kind: 'none', reason: 'The controller retrieves authorized excerpts and stores only citation identities without calling a model.' },

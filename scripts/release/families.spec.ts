@@ -84,7 +84,6 @@ describe('release families', () => {
       '@moonweaveai/orsus-experimental-client-ui-knowledge',
       '@moonweaveai/orsus-experimental-client-ui-messages',
       '@moonweaveai/orsus-experimental-client-ui-people',
-      '@moonweaveai/orsus-experimental-client-ui-screen-bar',
       '@moonweaveai/orsus-experimental-client-ui-session-workbench',
       '@moonweaveai/orsus-experimental-client-ui-space-views',
       '@moonweaveai/orsus-experimental-client-ui-voice-input',

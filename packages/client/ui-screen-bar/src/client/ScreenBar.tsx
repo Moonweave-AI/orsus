@@ -3,7 +3,7 @@
  * Renders every full-screen session state (`ready`, `teaching`, `working`, `paused`, `review`,
  * `finished`), collapsed orb mode, first-use live permissions sheet, 3-position transform snap,
  * 30 Hz audio waveform, and strict non-stealing focus discipline.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/ScreenBar
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/ScreenBar
  */
 
 import {

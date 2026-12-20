@@ -15,7 +15,6 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
-    { "path": "../../interaction/user-approval" },
-    { "path": "../speech-to-text" }
+    { "path": "../../interaction/user-approval" }
   ]
 }
