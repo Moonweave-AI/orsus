@@ -1083,13 +1083,14 @@ export async function flushSessionMemCells(
     let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
     if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
       const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-      const priorObs = await deps.storage.listSessionObservations(
+      const priorObsRaw = await deps.storage.listSessionObservations(
         tenantId,
         namespace,
         sessionId,
         priorFrom,
         startSeq - priorFrom,
       )
+      const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
       if (priorObs.length > 0) {
         const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
         const flat: ExtractionDiscourseUnit[] = []
@@ -1320,13 +1321,14 @@ export async function flushSessionsMemCells(
       let priorContextUnits: readonly ExtractionDiscourseUnit[] = []
       if (startSeq > 1 && deps.config.retain.recent_context_units > 0) {
         const priorFrom = Math.max(1, startSeq - deps.config.retain.recent_context_units)
-        const priorObs = await deps.storage.listSessionObservations(
+        const priorObsRaw = await deps.storage.listSessionObservations(
           tenantId,
           namespace,
           sessionId,
           priorFrom,
           startSeq - priorFrom,
         )
+        const priorObs = await excludeCancelledRetainObservations(deps.storage, tenantId, namespace, priorObsRaw)
         if (priorObs.length > 0) {
           const priorLoaded = await loadExtractionDiscourseUnits(deps, tenantId, namespace, priorObs, nowIso)
           const flat: ExtractionDiscourseUnit[] = []

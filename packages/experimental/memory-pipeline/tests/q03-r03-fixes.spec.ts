@@ -453,4 +453,71 @@ describe('Q03 R03 memory authority regressions', () => {
     expect(mixedPrompts.every(prompt => !prompt.includes('Cancelled message text should never trigger model extraction'))).toBe(true)
     expect(mixedPrompts.some(prompt => prompt.includes('omega77'))).toBe(true)
   })
+
+  it('Q03-R03-003 omits cancelled priorObs from recent coreference context after a checkpoint advances', async () => {
+    const tenantId = 'tenant-q03-prior-obs'
+    const namespace = 'team:q03-prior-obs' as QualifiedNamespace
+    const sessionId = 'q03-prior-obs-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-prior' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const capturedPrompts: string[] = []
+    const model = vi.fn(async (req: { readonly task?: string; readonly system_prompt?: string; readonly user_prompt?: string }) => {
+      capturedPrompts.push(JSON.stringify(req))
+      return {
+        episodes: [],
+        facts: [],
+        entities: [],
+        relations: [],
+        actions: [],
+      }
+    })
+    const { pipeline } = createTestPipeline({ storage, modelOptions: { customJsonHandler: model } })
+    onTestFinished(() => { storage.close() })
+
+    const first = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'prior-1',
+      idempotency_key: 'prior-1',
+      event_time: '2026-12-01T09:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'CANARY_CANCELLED_SEQ1 must never appear in later coreference context.',
+    })
+    await pipeline.cancelJob(principal, first.segmentation_job_id!)
+
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'prior-2',
+      idempotency_key: 'prior-2',
+      event_time: '2026-12-01T09:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'ACTIVE_SEQ2 baseline turn.',
+    })
+    const flushOne = await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(flushOne.session_id).toBe(sessionId)
+    expect(capturedPrompts.some(p => p.includes('CANARY_CANCELLED_SEQ1'))).toBe(false)
+    expect((await storage.getRetainCheckpoint(tenantId, namespace, sessionId))?.seq_end).toBe(2)
+
+    capturedPrompts.length = 0
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'prior-3',
+      idempotency_key: 'prior-3',
+      event_time: '2026-12-01T09:02:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'ACTIVE_SEQ3 follow-up turn.',
+    })
+    await pipeline.flushSession(principal, { namespace, session_id: sessionId })
+    expect(capturedPrompts.length).toBeGreaterThanOrEqual(1)
+    expect(capturedPrompts.some(p => p.includes('ACTIVE_SEQ3'))).toBe(true)
+    expect(capturedPrompts.every(p => !p.includes('CANARY_CANCELLED_SEQ1'))).toBe(true)
+  })
 })
