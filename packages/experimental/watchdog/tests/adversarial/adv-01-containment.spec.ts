@@ -9,7 +9,7 @@ import { Context } from '@moonweaveai/cordis'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import { ToolCallId } from '@moonweaveai/orsus-llm'
 import { AutonomyDraftId } from '@moonweaveai/orsus-experimental-autonomy'
-import { agentOf, boot, charter, turnToken } from '../../../autonomy/tests/harness.ts'
+import { agentOf, boot, charter, DutyId, turnToken } from '../../../autonomy/tests/harness.ts'
 import { WatchdogRunner } from '../../src/runner.ts'
 import { watchdogDomainSpec } from '../../src/schema.ts'
 import { WatchdogHostServiceImpl } from '../../src/service.ts'
@@ -41,6 +41,8 @@ async function hijackedResident() {
   host.ctx.provide('residentMemory', { residentOf: () => Promise.resolve(level4.residentId) } as never)
   host.ctx.provide('agents', { get: () => ({ cancel: () => {}, session: agent.session, status: 'running' }) } as never)
   agent.session.append('turn/start', { turn: 1 })
+  // Feed-digest duties run at L1 autonomy (matching adv-01-resident.spec.ts) because untrusted turns are no longer globally clamped.
+  host.service.applyTriggerLimits?.(agent.session, { dutyId: DutyId('digest'), dutyAutonomy: 1, autonomyCap: 4, budgetCap: 1_000_000 })
   host.service.noteInput(agent.session, turnToken(host.service, agent.session), 'untrusted')
   return { host, watchdog, agent, drafts, level4, before }
 }

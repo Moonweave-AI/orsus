@@ -959,7 +959,7 @@ describe('sandbox escalation API (write/edit)', () => {
     vi.stubEnv('HOME', userHome)
     vi.stubEnv('USERPROFILE', userHome)
     vi.stubEnv('ORSUS_HOME', configured)
-    const homes = [configured, join(userHome, '.dsh')]
+    const homes = [configured, join(userHome, '.orsus'), join(userHome, '.dsh')]
     // The Session's `/session-project` workspace lies outside both homes, so it re-opens nothing.
     return {
       roots: homes,
