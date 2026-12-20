@@ -27,7 +27,11 @@ import {
   mintId,
   sha256Hex,
 } from '../hashing.ts'
-import type { TenantContext } from '../types.ts'
+import type {
+  RetainSessionSourceSummary,
+  RetainWindowSourceReceipt,
+  TenantContext,
+} from '../types.ts'
 
 /** Memory scale identifier matching `@moonweaveai/orsus-experimental-memory-embedded`. */
 export type PgV9Granularity = 'source_unit' | 'episode' | 'assertion' | 'synthesis'
@@ -212,6 +216,19 @@ export type PgV9ReconcileActionInput =
     readonly sourceRefs: readonly PgV9SourceRef[]
   }
 
+/** Atomic Retain checkpoint completion committed in the same PG transaction as V9 extraction and reconciliation. */
+export interface PgV9CheckpointCompletionInput {
+  readonly sessionId: string
+  readonly seqStart: number
+  readonly seqEnd: number
+  readonly passageTargetTokens: number
+  readonly passageMaxTokens: number
+  readonly reservationToken?: string | undefined
+  readonly sourceReceipt: RetainWindowSourceReceipt
+  readonly unresolvedTransitionCount?: number | undefined
+  readonly windowUnresolvedTransitionCount?: number | undefined
+}
+
 /** Input payload for an atomic V9 Phase 1-2 PG commit. */
 export interface PgV9CommitWindowInput {
   readonly namespace: string
@@ -224,6 +241,7 @@ export interface PgV9CommitWindowInput {
   readonly modelFingerprint?: string | undefined
   readonly modelRunId?: string | null | undefined
   readonly nowIso: string
+  readonly checkpointCompletion?: PgV9CheckpointCompletionInput | undefined
 }
 
 /** Result returned after committing a V9 Phase 1-2 PG transaction. */
@@ -238,6 +256,7 @@ export interface PgV9CommitWindowResult {
   readonly incidencesClosed: number
   readonly passagesSuperseded: number
   readonly synthesesMarkedDirty: number
+  readonly completedSourceSummary?: RetainSessionSourceSummary | undefined
 }
 
 /** Input for upserting an L3 community synthesis or scope rolling summary in PG. */

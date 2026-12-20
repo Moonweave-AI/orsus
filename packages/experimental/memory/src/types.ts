@@ -267,7 +267,7 @@ export interface MemoryExtraction {
   readonly episode: MemoryEpisode
   /** Present on source-backed extractions. Omitted inputs are used by previously admitted jobs. */
   readonly evidence?: MemoryExtractionEvidenceInput | undefined
-  readonly facts: readonly (Omit<MemoryWrite, 'resident' | 'source' | 'trust'> & { readonly trust: Exclude<Trust, 'verified'> })[]
+  readonly facts: readonly (Omit<MemoryWrite, 'resident' | 'source' | 'trust'> & { readonly trust: 'untrusted' })[]
 }
 
 /** Identifies the facts durably written by an extraction, in output order. */

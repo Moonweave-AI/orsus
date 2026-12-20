@@ -198,18 +198,22 @@ CREATE INDEX IF NOT EXISTS idx_v9_synthesis_embeddings_space
   ON v9_synthesis_embeddings (tenant_id, embedding_space_id, namespace);
 
 CREATE TABLE IF NOT EXISTS v9_tombstones (
-  tenant_id      TEXT NOT NULL,
-  tombstone_id   TEXT NOT NULL,
-  namespace      TEXT NOT NULL,
-  target_type    TEXT NOT NULL CHECK (target_type IN ('v9_episode', 'v9_synthesis')),
-  target_id      TEXT NOT NULL,
-  deletion_epoch INTEGER NOT NULL CHECK (deletion_epoch >= 0),
-  deleted_at     TEXT NOT NULL,
+  tenant_id       TEXT NOT NULL,
+  tombstone_id    TEXT NOT NULL,
+  namespace       TEXT NOT NULL,
+  target_type     TEXT NOT NULL CHECK (target_type IN ('v9_episode', 'v9_synthesis')),
+  target_id       TEXT NOT NULL,
+  target_revision INTEGER,
+  deletion_epoch  INTEGER NOT NULL CHECK (deletion_epoch >= 0),
+  deleted_at      TEXT NOT NULL,
   PRIMARY KEY (tenant_id, tombstone_id)
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS idx_v9_tombstones_target
   ON v9_tombstones (tenant_id, target_type, target_id);
+
+CREATE INDEX IF NOT EXISTS idx_v9_tombstones_target_rev
+  ON v9_tombstones (tenant_id, target_type, target_id, target_revision);
 `
 
 /**

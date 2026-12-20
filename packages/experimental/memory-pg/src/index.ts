@@ -19,6 +19,7 @@ export type { PgDatabaseErrorLike } from './connection.ts'
 export { partitionPgDiscourseUnits, type PgAtomicDiscourseSpan } from './discourse.ts'
 export {
   V9UnifiedClsRepository,
+  type PgV9CheckpointCompletionInput,
   type PgV9CommitEpisodeInput,
   type PgV9CommitWindowInput,
   type PgV9CommitWindowResult,
