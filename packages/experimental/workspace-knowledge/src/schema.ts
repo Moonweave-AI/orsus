@@ -73,17 +73,6 @@ export const noticeSchema = z.object({
 /** Stored value of {@link noticeSchema}. */
 export type NoticeRow = z.infer<typeof noticeSchema>
 
-/** Who trashed a doc page and with which subtree root; absent for pages trashed elsewhere. */
-export const doc_trashSchema = z.object({
-  pageId: z.string().min(1),
-  spaceId: z.string().min(1),
-  with: z.string().min(1),
-  by: z.string().min(1),
-})
-
-/** Stored value of {@link doc_trashSchema}. */
-export type DocTrashRow = z.infer<typeof doc_trashSchema>
-
 /** Lifecycle status values accepted for a doc page, including legacy values normalized on projection. */
 export const DOC_STATUSES = ['todo', 'progress', 'done', 'draft', 'active', 'archived'] as const
 
@@ -231,6 +220,24 @@ export const dbRowSchema = z.object({
 
 /** Stored value of {@link dbRowSchema}. */
 export type DbRowRecord = z.infer<typeof dbRowSchema>
+
+/** Deleted database row preserved on `doc_trash` so restoring its linked page restores the original row fields and id. */
+const detachedDbRowSchema = z.object({
+  dbPageId: z.string().min(1),
+  row: dbRowSchema,
+})
+
+/** Who trashed a doc page and with which subtree root; absent for pages trashed elsewhere. */
+export const doc_trashSchema = z.object({
+  pageId: z.string().min(1),
+  spaceId: z.string().min(1),
+  with: z.string().min(1),
+  by: z.string().min(1),
+  detachedRow: detachedDbRowSchema.optional(),
+})
+
+/** Stored value of {@link doc_trashSchema}. */
+export type DocTrashRow = z.infer<typeof doc_trashSchema>
 
 /** Persisted views, schema columns, and rows of one database doc. */
 export const docDbSchema = z.object({

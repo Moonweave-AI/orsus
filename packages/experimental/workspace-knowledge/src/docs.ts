@@ -17,7 +17,7 @@ import {
 import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
 import { appendLinkedDbRow, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
-import { DOC_STATUSES, type DocMetaRow } from './schema.ts'
+import { DOC_STATUSES, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
 export const DOC_KIND = 'doc'
@@ -904,9 +904,14 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
             const members = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
               && page.id !== root.id && ports.domain.table('doc_trash').get(page.id)?.with === root.id).map(page => page.id)
             const ids = [root.id, ...members]
+            const detachedRows = new Map<string, NonNullable<DocTrashRow['detachedRow']>>()
+            for (const id of ids) {
+              const detached = ports.domain.table('doc_trash').get(id)?.detachedRow
+              if (detached !== undefined) detachedRows.set(id, detached)
+            }
             for (const id of ids) await guard(() => ports.space.untrashPage(id))
             await ports.domain.transaction((tx) => { for (const id of ids) tx.table('doc_trash').delete(id) })
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' })
+            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' }, detachedRows)
             return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
           },
           inverse: () => ({ action: 'deleteDoc', input: { id: root.id } }),
