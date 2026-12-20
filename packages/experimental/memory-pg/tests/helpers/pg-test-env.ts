@@ -112,11 +112,15 @@ export interface IsolatedTestDatabase {
 
 /**
  * Create a fresh, empty PostgreSQL database initialized with the container's extensions and roles
- * so `backup.sh` and `restore_with_tombstones.sh` tests never dump the shared `agent_memory` database.
+ * so tests never mutate or dump the shared `agent_memory` database.
  * @param prefix - Short lowercase identifier prefix for the temporary database name.
+ * @param overrides - Optional connection pool or timeout overrides applied to the isolated engine.
  * @returns Isolated database metadata, migrated engine, and idempotent cleanup disposer.
  */
-export async function createIsolatedTestDatabase(prefix: string): Promise<IsolatedTestDatabase> {
+export async function createIsolatedTestDatabase(
+  prefix: string,
+  overrides: Partial<PgConnectionConfig> = {},
+): Promise<IsolatedTestDatabase> {
   const execFileAsync = promisify(execFile)
   const container = await getTestPgContainer()
   const database = `memory_test_${prefix}_${randomBytes(4).toString('hex')}`
@@ -135,7 +139,7 @@ export async function createIsolatedTestDatabase(prefix: string): Promise<Isolat
       '-f',
       '/docker-entrypoint-initdb.d/01-extensions-and-roles.sql',
     ])
-    const engine = await createMigratedTestEngine({ database })
+    const engine = await createMigratedTestEngine({ ...overrides, database })
     let cleaned = false
     return {
       container,
