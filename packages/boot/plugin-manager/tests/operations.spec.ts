@@ -290,7 +290,7 @@ it('installs an incompatible path spec the profile exempts', async () => {
     .toMatchObject({ exitCode: 0 })
   // A path spec never needs a registry lookup, and the exemption covers the installed manifest too.
   expect(pnpm.views).toEqual([])
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['plugin'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['plugin'])
 })
 
 it('installs a compatible path spec', async () => {
@@ -301,7 +301,7 @@ it('installs a compatible path spec', async () => {
     .toMatchObject({ exitCode: 0 })
   expect(pnpm.views).toEqual([])
   expect(command.run).toHaveBeenCalledTimes(1)
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['plugin'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['plugin'])
 })
 
 it('runs the install with the caller\'s flags and its path specs anchored', async () => {
@@ -326,7 +326,7 @@ it.each([
   expect(pnpm.views).toEqual(['plugin'])
   expect(command.run).toHaveBeenCalledTimes(2)
   expect(command.run.mock.lastCall?.[1]).toEqual(['add', 'plugin'])
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['plugin'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['plugin'])
 })
 
 it.each(['github:owner/repo', 'https://example.com/plugin.tgz'])(
@@ -429,7 +429,7 @@ it('does not fail an unrelated installation on an untouched incompatible depende
   expect(await runProfilePnpm(context, ['add', 'unrelated'], {
     execution: 'service', outputBytes: 8192, onOutput: (text) => { messages.push(text) },
   })).toMatchObject({ exitCode: 0 })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['unrelated'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['unrelated'])
   expect(messages.join('')).toContain('startup denies it')
 })
 
@@ -444,7 +444,7 @@ it('installs a dependency whose installed manifest declares compatible peers', a
   }
   expect(await runProfilePnpm(context, ['add', 'plugin'], { execution: 'service', outputBytes: 8192 }))
     .toMatchObject({ exitCode: 0 })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['plugin'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['plugin'])
 })
 
 it.each([
@@ -457,7 +457,7 @@ it.each([
   writeFileSync(join(dir, 'compatibility.json'), JSON.stringify({ [key]: [runtime === 'current' ? getDshRuntimeVersion() : runtime] }) + '\n')
   pnpm.mutate = (target) => { installGuarded(target, 'alias', 'actual') }
   expect(await runProfilePnpm(context, ['add', 'alias@npm:actual@1.0.0'], { execution: 'service', outputBytes: 8192 })).toMatchObject({ exitCode })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(exitCode === 0 ? ['alias'] : [])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(exitCode === 0 ? ['alias'] : [])
 })
 
 it.each(['list', 'remove'])('allows %s with preexisting incompatible packages', async (operation) => {
@@ -554,10 +554,10 @@ it('activates newly installed bundles and leaves retained disabled dependencies 
   install(dir, 'disabled')
   pnpm.mutate = (target) => { install(target, 'new-bundle') }
   expect(await runPluginCommand(context, ['add', 'new-bundle'], { execution: 'service', outputBytes: 100 })).toMatchObject({ exitCode: 0 })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['new-bundle'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['new-bundle'])
   pnpm.mutate = () => {}
   await runPluginCommand(context, ['update'], { execution: 'service', outputBytes: 100 })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['new-bundle'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['new-bundle'])
 })
 
 it('can install without activation and bounds output while retaining the complete log', async () => {
@@ -567,7 +567,7 @@ it('can install without activation and bounds output while retaining the complet
   const outcome = await runProfilePnpm(context, ['add', './extra'], { execution: 'service', outputBytes: 4, activateNewBundles: false })
   expect(outcome).toMatchObject({ exitCode: 0, output: '6789', truncated: true })
   expect(readFileSync(outcome.logPath, 'utf8')).toBe('0123456789')
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual([])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual([])
   expect(command.run.mock.calls[0]?.[1]).toEqual(['add', join(context.cwd, 'extra')])
 })
 
@@ -579,9 +579,9 @@ it.each([runPluginCommand, runProfilePnpm])('installs into the supplied applicat
   const outcome = await run({ ...context, dir }, ['add', 'extra'], { execution: 'service', outputBytes: 100 })
   expect(outcome.exitCode).toBe(0)
   expect(command.run).toHaveBeenCalledWith(expect.anything(), ['add', 'extra'], expect.objectContaining({ cwd: dir }))
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['extra'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['extra'])
   expect(readProfileManifest('test', namedDir).dependencies).not.toHaveProperty('extra')
-  expect(readProfileManifest('test', namedDir).dsh?.profile?.bundles).toEqual([])
+  expect(readProfileManifest('test', namedDir).orsus?.profile?.bundles).toEqual([])
 })
 
 it('retains partial package-manager changes after a failed install without activating them', async () => {
@@ -590,7 +590,7 @@ it('retains partial package-manager changes after a failed install without activ
   pnpm.exitCode = 1
   expect(await runProfilePnpm(context, ['add', 'partial'], { execution: 'service', outputBytes: 100 })).toMatchObject({ exitCode: 1 })
   expect(readProfileManifest('test', dir).dependencies).toEqual({ partial: '1' })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual([])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual([])
 })
 
 
@@ -601,7 +601,7 @@ it('initializes missing profiles under the same lock and reports initialization'
     await runPluginCommand({ ...context, profile }, ['root'], {
       execution: 'service', outputBytes: 100, lockWaitMs: 1000, onOutput: (text) => { messages.push(text) },
     })
-    expect(readProfileManifest('test', join(home, 'profiles', profile)).dsh?.profile?.bundles).toContain('@moonweaveai/orsus-base')
+    expect(readProfileManifest('test', join(home, 'profiles', profile)).orsus?.profile?.bundles).toContain('@moonweaveai/orsus-base')
   }
   expect(messages.filter(text => text.includes('initialized profile'))).toHaveLength(2)
 })
@@ -803,7 +803,7 @@ it('retains built-in layers, removes deleted dependencies and warns about plain 
   const { context, dir, pnpm } = fixture()
   install(dir, 'removed')
   const manifest = readProfileManifest('test', dir)
-  manifest.dsh = { profile: { bundles: ['builtin', 'removed'] } }
+  manifest.orsus = { profile: { bundles: ['builtin', 'removed'] } }
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
   const messages: string[] = []
   pnpm.mutate = (target) => {
@@ -814,7 +814,7 @@ it('retains built-in layers, removes deleted dependencies and warns about plain 
     writeFileSync(join(target, 'package.json'), JSON.stringify(after))
   }
   await runPluginCommand(context, ['remove', 'removed'], { execution: 'service', outputBytes: 100, onOutput: (text) => { messages.push(text) } })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['builtin'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['builtin'])
   expect(messages.join('')).toContain('plain dependency')
 })
 
@@ -824,11 +824,11 @@ it('preserves a package-manager selected new bundle without adding it twice', as
   pnpm.mutate = (target) => {
     install(target, 'new')
     const manifest = readProfileManifest('test', target)
-    manifest.dsh = { profile: { bundles: ['new'] } }
+    manifest.orsus = { profile: { bundles: ['new'] } }
     writeFileSync(join(target, 'package.json'), JSON.stringify(manifest))
   }
   await runProfilePnpm(context, ['add', 'new'], { execution: 'service', outputBytes: 100 })
-  expect(readProfileManifest('test', dir).dsh?.profile?.bundles).toEqual(['new'])
+  expect(readProfileManifest('test', dir).orsus?.profile?.bundles).toEqual(['new'])
 })
 
 it.each([
@@ -937,16 +937,16 @@ it('asks the registry through pnpm view in the profile directory, without pnpm\'
   const answer = (value: object) => command.run.mockResolvedValueOnce(value as never)
   answer({ exitCode: 0, stdout: '{"name":"x"}', stderr: '', timedOut: false, isCanceled: false })
   expect(await viewProfilePackage(dir, 'x@^1', { timeoutMs: 5 })).toEqual({ exitCode: 0, stdout: '{"name":"x"}', stderr: '', timedOut: false })
-  expect(command.run).toHaveBeenLastCalledWith('pnpm', ['view', 'x@^1', 'name', 'version', 'description', 'dsh', '--json', '--config.fetch-retries=0'],
+  expect(command.run).toHaveBeenLastCalledWith('pnpm', ['view', 'x@^1', 'name', 'version', 'description', 'orsus', 'dsh', '--json', '--config.fetch-retries=0'],
     expect.objectContaining({ cwd: dir, timeout: 5, reject: false, stdin: 'ignore' }))
   expect((command.run.mock.lastCall as unknown[])[2]).not.toHaveProperty('cancelSignal')
   // A registry asked by URL goes on the command line; null leaves the choice to pnpm's own configuration.
   answer({ exitCode: 0, stdout: '{"name":"x"}', stderr: '', timedOut: false, isCanceled: false })
   await viewProfilePackage(dir, 'x', { timeoutMs: 5, registry: 'https://registry.npmmirror.com/' })
-  expect((command.run.mock.lastCall as unknown[])[1]).toEqual(['view', 'x', 'name', 'version', 'description', 'dsh', '--json', '--registry=https://registry.npmmirror.com/', '--config.fetch-retries=0'])
+  expect((command.run.mock.lastCall as unknown[])[1]).toEqual(['view', 'x', 'name', 'version', 'description', 'orsus', 'dsh', '--json', '--registry=https://registry.npmmirror.com/', '--config.fetch-retries=0'])
   answer({ exitCode: 0, stdout: '{"name":"x"}', stderr: '', timedOut: false, isCanceled: false })
   await viewProfilePackage(dir, 'x', { timeoutMs: 5, registry: null })
-  expect((command.run.mock.lastCall as unknown[])[1]).toEqual(['view', 'x', 'name', 'version', 'description', 'dsh', '--json', '--config.fetch-retries=0'])
+  expect((command.run.mock.lastCall as unknown[])[1]).toEqual(['view', 'x', 'name', 'version', 'description', 'orsus', 'dsh', '--json', '--config.fetch-retries=0'])
   const signal = AbortSignal.abort()
   answer({ exitCode: undefined, stdout: '', stderr: '', timedOut: true, isCanceled: false })
   expect(await viewProfilePackage(dir, 'x', { timeoutMs: 5, signal })).toEqual({ exitCode: null, stdout: '', stderr: '', timedOut: true })
@@ -969,6 +969,6 @@ it('uses application-owned executable arguments and environment for package oper
   command.run.mockResolvedValueOnce(Object.assign({ exitCode: 0, failed: false }, { stdout: '{}', stderr: '', timedOut: false }))
   await viewProfilePackage(dir, 'example', { ...runtime, timeoutMs: 1000 })
   expect(command.run).toHaveBeenLastCalledWith(runtime.command,
-    [...runtime.args, 'view', 'example', 'name', 'version', 'description', 'dsh', '--json', '--config.fetch-retries=0'],
+    [...runtime.args, 'view', 'example', 'name', 'version', 'description', 'orsus', 'dsh', '--json', '--config.fetch-retries=0'],
     expect.objectContaining({ env: expect.objectContaining(runtime.env) as unknown }))
 })

@@ -387,6 +387,17 @@ export async function syncProjectsFromObjectiveChange(
   return count
 }
 
+function isRuleInActorSpace(
+  rule: { readonly id: string; readonly scopePage: string },
+  spaceId: string,
+  resolveSpaceOfPage: ((pageId: string) => string | undefined) | undefined,
+  scopedRuleIds: ReadonlySet<string>,
+): boolean {
+  if (rule.scopePage === spaceId) return true
+  if (resolveSpaceOfPage !== undefined) return resolveSpaceOfPage(rule.scopePage) === spaceId
+  return scopedRuleIds.has(rule.id)
+}
+
 /**
  * Register the `project` kind and its actions.
  * @param workspace - the domain to register with.
@@ -394,6 +405,7 @@ export async function syncProjectsFromObjectiveChange(
  * @param today - the current UTC day number.
  * @param getObjectives - optional resolver returning the mounted `ctx.objectives` service for bi-directional goal sync.
  * @param getAutomations - optional resolver returning the mounted `ctx.automations` service for linked rule bindings and pause/restore.
+ * @param resolveSpaceOfPage - optional resolver returning the owning Space id for a page id so page-scoped rules stay Space-isolated.
  * @returns one disposer that removes every registration.
  */
 export function registerProjects(
@@ -402,6 +414,7 @@ export function registerProjects(
   today: () => number,
   getObjectives?: () => ObjectivesSyncPort | undefined,
   getAutomations?: () => AutomationsServicePort | undefined,
+  resolveSpaceOfPage?: (pageId: string) => string | undefined,
 ): () => void {
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
@@ -634,8 +647,13 @@ export function registerProjects(
         if (before.status === 'trashed') throw new WorkspaceActionInvalid({ key: 'project.trashed' })
         const tasks = spaceRows(domain, ACCESS.task, actor).filter(task => task.project === before.id && task.trashed !== true)
         const automationsService = getAutomations?.()
-        const linkedRules = (automationsService?.list(actor.spaceId) ?? [])
-          .filter(rule => rule.scopePage === actor.spaceId && rule.project === before.id && rule.enabled)
+        const listedRules = automationsService?.list(actor.spaceId) ?? []
+        const scopedRuleIds = new Set(listedRules.map(rule => rule.id))
+        const linkedRules = listedRules.filter(
+          rule => isRuleInActorSpace(rule, actor.spaceId, resolveSpaceOfPage, scopedRuleIds)
+            && rule.project === before.id
+            && rule.enabled,
+        )
         const goals = linkedGoalsOf(workspace, before.id, actor)
         const bindings: Binding[] = [
           ...liveBlocks(domain, actor, block => block.project === before.id),
@@ -728,10 +746,13 @@ export function registerProjects(
             const restoredRules: AutomationToggleEntry[] = []
             try {
               if (automationsService !== undefined && hasPausedRules) {
+                const scopedRuleIds = resolveSpaceOfPage === undefined
+                  ? new Set(automationsService.list(actor.spaceId).map(rule => rule.id))
+                  : new Set<string>()
                 for (const ruleId of pausedAutomationIds) {
                   const live = automationsService.get(ruleId)
                   if (live === undefined) continue
-                  if (live.scopePage !== actor.spaceId) {
+                  if (!isRuleInActorSpace(live, actor.spaceId, resolveSpaceOfPage, scopedRuleIds)) {
                     throw new WorkspaceActionInvalid({
                       key: 'automation.invalid',
                       params: { detail: `Rule ${ruleId} does not belong to Space ${actor.spaceId}.` },

@@ -732,6 +732,102 @@ describe('stream and isolation', () => {
     }
   })
 
+  it('cascades same-Space page-scoped rules on delete/restore while isolating foreign-Space page-scoped rules', async () => {
+    const { host, actor, act, get } = await fixture({ automations: false })
+    const secondSpace = await host.ctx.spaceRegistry.createSpace('Third')
+    const secondOwner = (await host.ctx.spaceRegistry.inviteMember(secondSpace.id, null, 'Cy', 'owner', 'password-cy')).principalId
+    const secondActor = host.human(secondOwner, secondSpace.id)
+
+    const projA = ok(await act('createProject', { name: 'Launch' }, actor)).value as string
+    const projB = ok(await act('createProject', { name: 'Launch' }, secondActor)).value as string
+    expect(projA).toBe(projB)
+
+    const pageA = (await host.registry.createPage({
+      spaceId: host.space.id, title: 'Page A', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
+    })).page
+    const pageB = (await host.registry.createPage({
+      spaceId: secondSpace.id, title: 'Page B', kind: 'content', bodyKind: 'prose', mediaType: 'text/plain',
+    })).page
+    expect(host.registry.recordSnapshot(pageA.id)?.spaceId).toBe(host.space.id)
+    expect(host.registry.recordSnapshot(pageB.id)?.spaceId).toBe(secondSpace.id)
+
+    let liveRules: HostAutomationRuleView[] = [
+      {
+        id: 'sc-page-a', scopePage: pageA.id, authorizer: host.owner, name: 'PageA Schedule',
+        trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projA, createdAt: 1, updatedAt: 1,
+      },
+      {
+        id: 'au-page-a', scopePage: pageA.id, authorizer: host.owner, name: 'PageA Auto',
+        trigger: { kind: 'event' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projA, createdAt: 1, updatedAt: 1,
+      },
+      {
+        id: 'sc-page-b', scopePage: pageB.id, authorizer: secondOwner, name: 'PageB Schedule',
+        trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projB, createdAt: 1, updatedAt: 1,
+      },
+    ]
+    const mockAutomations: AutomationsServicePort = {
+      list: () => liveRules,
+      get: id => liveRules.find(rule => rule.id === id),
+      create: async () => { throw new Error('unused') },
+      update: async (id, patch, _editor, expectedRevision) => {
+        const current = liveRules.find(rule => rule.id === id)
+        if (current === undefined) throw new Error(`missing rule ${id}`)
+        if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+        const next: HostAutomationRuleView = {
+          ...current,
+          ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
+          revision: current.revision + 1,
+        }
+        liveRules = liveRules.map(rule => (rule.id === id ? next : rule))
+        return next
+      },
+      remove: async () => {},
+      previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
+      runNow: async () => { throw new Error('unused') },
+      test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+      runs: () => [],
+      onRun: () => () => {},
+    }
+    const disposeAutomations = host.ctx.provide('automations' as never, mockAutomations as never)
+    try {
+      const blocked = await act('deleteProject', { id: projA }, actor)
+      expect(blocked).toMatchObject({ ok: false, status: 'in-use' })
+      if (!blocked.ok && blocked.status === 'in-use') {
+        expect(blocked.bindings.map(b => b.id).sort()).toEqual(['au-page-a', 'sc-page-a'])
+      }
+
+      ok(await act('deleteProject', { id: projA }, actor, true))
+      expect(get('project', projA)).toMatchObject({ status: 'trashed', pausedAutomationIds: ['sc-page-a', 'au-page-a'] })
+      expect(liveRules.find(rule => rule.id === 'sc-page-a')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'au-page-a')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'sc-page-b')).toMatchObject({ enabled: true, revision: 1 })
+
+      ok(await act('restoreProject', { id: projA }, actor))
+      expect(get('project', projA)).toMatchObject({ status: 'active' })
+      expect(liveRules.find(rule => rule.id === 'sc-page-a')).toMatchObject({ enabled: true })
+      expect(liveRules.find(rule => rule.id === 'au-page-a')).toMatchObject({ enabled: true })
+      expect(liveRules.find(rule => rule.id === 'sc-page-b')).toMatchObject({ enabled: true, revision: 1 })
+
+      // Forging a foreign-Space page-scoped rule into pausedAutomationIds rejects restore and rolls back local rules.
+      ok(await act('deleteProject', { id: projA }, actor, true))
+      const trashed = ACCESS.project.get(host.workDomain, host.space.id, projA)
+      if (trashed !== undefined) {
+        await new Changes(host.workDomain)
+          .put('project', ACCESS.project, trashed, { ...trashed, pausedAutomationIds: ['sc-page-a', 'sc-page-b'] })
+          .apply(null)
+      }
+      const rejected = failed(await act('restoreProject', { id: projA }, actor))
+      expect(rejected.reason.key).toBe('automation.invalid')
+      expect(liveRules.find(rule => rule.id === 'sc-page-a')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'sc-page-b')).toMatchObject({ enabled: true, revision: 1 })
+    } finally {
+      disposeAutomations()
+    }
+  })
+
   it('hides every kind of another Space', async () => {
     const { act, host, project } = await withProject()
     ok(await act('createTask', { title: 'One', project }))

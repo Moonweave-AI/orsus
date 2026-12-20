@@ -69,7 +69,7 @@ The Getting started pill lists the steps still open: agent, task, invitation, pr
 
 ### Where Home decisions go
 
-Home lists the open `approval`, `draft`, `requisition`, and `proposal` items of the workspace `inbox` kind and settles them through `workspaceDecider`, which sends `allowRequest` (scope `once`) or `denyRequest` to the workspace store. This package also owns the Inbox page (`comms-inbox`, filtering Tasks, Projects, Goals, and Calendar in that order), its sidebar badge, its notification overlay, and `uiCommsOpenInboxItem`, while shared runtime-permission helpers live in [`ui-approval`](../../client/ui-approval/README.md).
+Home excludes runtime tool-permission items (which remain in the active conversation window) and lists open workspace `decision`, `review`, `question`, `draft`, `requisition`, `proposal`, and domain-linked `info` items of the `inbox` kind. It settles them through `workspaceDecider`, which sends `allowRequest` (scope `once`) or `denyRequest` to the workspace store. This package also owns the Inbox page (`comms-inbox`, filtering Tasks, Projects, Goals, and Calendar in that order), its sidebar badge, its notification overlay, and `uiCommsOpenInboxItem`, while shared runtime-permission helpers live in [`ui-approval`](../../client/ui-approval/README.md).
 
 ### What the calendar shows
 
