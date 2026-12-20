@@ -6,12 +6,12 @@
    mid-slide. */
 
 .root {
-  --dsh-sidebar-inline-padding: 8px;
-  --dsh-sidebar-section-height: calc(32px + var(--dsh-ui-density-offset, 0px));
+  --dsw-sidebar-inline-padding: 8px;
+  --dsw-sidebar-section-height: calc(32px + var(--dsw-ui-density-offset, 0px));
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 10px 8px 8px var(--dsh-sidebar-inline-padding);
+  padding: 10px 8px 8px var(--dsw-sidebar-inline-padding);
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-text-2);
@@ -44,18 +44,18 @@
 
 :global([data-windows-titlebar]) .root:not([data-drawer]) .toggle {
   position: fixed;
-  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+  top: calc((var(--dsw-windows-titlebar-height) - 28px) / 2);
   left: 12px;
   z-index: 30;
   -webkit-app-region: no-drag;
 }
 
 :global(html[data-windows-titlebar]) {
-  --dsh-windows-menu-start: 48px;
+  --dsw-windows-menu-start: 48px;
 }
 
 :global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
-  --dsh-windows-menu-start: 84px;
+  --dsw-windows-menu-start: 84px;
 }
 
 :global([data-windows-titlebar]) .root.collapsed .logoRow {
@@ -98,7 +98,7 @@
 
 :global([data-windows-titlebar]) .collapsed .newSession {
   position: fixed;
-  top: calc((var(--dsh-windows-titlebar-height) - 28px) / 2);
+  top: calc((var(--dsw-windows-titlebar-height) - 28px) / 2);
   left: 48px;
   width: 28px;
   height: 28px;
@@ -168,7 +168,7 @@
   justify-content: flex-start;
   height: 52px;
   box-sizing: border-box;
-  margin: -6px calc(-1 * var(--dsh-sidebar-inline-padding)) 0;
+  margin: -6px calc(-1 * var(--dsw-sidebar-inline-padding)) 0;
   /* Keeps the 28px toggle at exact (left: 80px, top: 10px) — center y=24px
      aligned with macOS traffic lights (y=18..30, center y=24px) and identical
      to ui-layout .leadingSeat when collapsed so toggling never moves the button. */
@@ -441,7 +441,7 @@
 
 /* Scroll affordance: while more rows lie below, the last visible row fades out; the fade ends at the scroll end.
    Without scroll-driven animation support the list keeps its native scrollbar. */
-@property --dsh-nav-fade {
+@property --dsw-nav-fade {
   syntax: '<length>';
   inherits: false;
   initial-value: 0px;
@@ -449,15 +449,15 @@
 
 @supports (animation-timeline: scroll()) {
   .body {
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dsh-nav-fade)), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--dsw-nav-fade)), transparent);
     animation: navFade linear both;
     animation-timeline: scroll(self block);
   }
 }
 
 @keyframes navFade {
-  0%, 90% { --dsh-nav-fade: 14px; }
-  100% { --dsh-nav-fade: 0px; }
+  0%, 90% { --dsw-nav-fade: 14px; }
+  100% { --dsw-nav-fade: 0px; }
 }
 
 .group {
@@ -554,7 +554,7 @@
   corner-shape: round;
   background: var(--dsw-accent);
   color: var(--dsw-accent-fg);
-  font: 600 11px/1 var(--ds-font-family-ui);
+  font: 600 11px/1 var(--dsw-font-family);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }

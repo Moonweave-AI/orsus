@@ -99,7 +99,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     file: WINDOWS_CAPTION,
     selector: '.mobileChrome',
     markup: 'client/ui-layout/src/client/AppFrame.tsx',
-    height: ['height', 'var(--dsh-frame-top-clearance)'],
+    height: ['height', 'var(--dsw-frame-top-clearance)'],
   },
   {
     file: CONVERSATION,
@@ -112,7 +112,7 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     selector: '.tabStrip',
     markup: 'client/ui-dockkit/src/components/TabPanel.tsx',
     height: ['height', '28px'],
-    inset: ['padding', '10px 6px 0 var(--dsh-dockkit-strip-inline-start, 10px)'],
+    inset: ['padding', '10px 6px 0 var(--dsw-dockkit-strip-inline-start, 10px)'],
   },
   {
     file: PLATFORM_OVERLAY,

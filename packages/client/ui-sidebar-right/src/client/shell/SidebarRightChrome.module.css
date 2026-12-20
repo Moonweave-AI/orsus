@@ -24,7 +24,7 @@
 }
 
 :global([data-mobile]) .chrome {
-  top: calc(var(--dsh-mobile-chrome, 0px) + env(safe-area-inset-top, 0px) + 7px);
+  top: calc(var(--dsw-mobile-chrome, 0px) + env(safe-area-inset-top, 0px) + 7px);
   right: calc(env(safe-area-inset-right, 0px) + 12px);
 }
 
@@ -33,7 +33,7 @@
    immediately left of the native minimize/maximize/close overlay. */
 :global(html[data-windows-titlebar]:not([data-fullscreen])) .chrome {
   position: fixed;
-  top: calc((var(--dsh-windows-titlebar-height, 40px) - 30px) / 2);
+  top: calc((var(--dsw-windows-titlebar-height, 40px) - 30px) / 2);
   right: calc(max(140px, 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) + 8px);
   z-index: 45;
 }

@@ -5,7 +5,7 @@
   width: 100%;
   min-height: 30px;
   padding: 3px 8px;
-  padding-inline-start: calc(8px + var(--dsh-workspace-indent, 0px));
+  padding-inline-start: calc(8px + var(--dsw-workspace-indent, 0px));
   box-sizing: border-box;
   border: 0;
   border-radius: var(--dsw-radius-md);
@@ -46,7 +46,7 @@
   border: 0;
   border-radius: var(--dsw-radius-sm);
   padding: 4px 8px;
-  margin-inline-start: calc(8px + var(--dsh-workspace-indent, 0px));
+  margin-inline-start: calc(8px + var(--dsw-workspace-indent, 0px));
   color: var(--dsw-alias-label-secondary);
   background: transparent;
   font: inherit;

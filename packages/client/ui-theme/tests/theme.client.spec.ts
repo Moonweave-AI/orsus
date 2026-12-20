@@ -46,12 +46,12 @@ describe('ThemeRuntime', () => {
     theme.setDensity('compact')
     theme.setAccent('teal')
     expect(host.set.mock.calls).toEqual([['density', 'compact'], ['accent', 'teal']])
-    expect(theme.getTheme().active.tokens).toMatchObject({ '--dsh-ui-density-offset': '-4px' })
+    expect(theme.getTheme().active.tokens).toMatchObject({ '--dsw-ui-density-offset': '-4px' })
     expect(theme.getTheme().active.tokens['--dsw-alias-bg-base']).toBeUndefined()
     host.publish({ value: { ...section, preference: 'dark', density: 'compact', accent: 'teal' } })
     await vi.waitFor(() => { expect(theme.getTheme().active.colorScheme).toBe('dark') })
     host.publish({ value: { ...section, density: 'comfortable' } })
-    expect(theme.getTheme().active.tokens).toEqual({ '--dsh-ui-density-offset': '4px' })
+    expect(theme.getTheme().active.tokens).toEqual({ '--dsw-ui-density-offset': '4px' })
   })
 
   it('seeds the initial font size from the boot-script body variable, ignoring junk', () => {

@@ -49,8 +49,8 @@ describe('WorkspaceBrowser.module.css list', () => {
   })
 
   it('keeps the shell trailing inset without reserving another scrollbar', () => {
-    expect(root?.get('--dsh-session-list-edge-inset')).toBe('var(--dsh-sidebar-inline-padding)')
-    expect(root?.get('padding-right')).toBe('var(--dsh-session-list-edge-inset)')
+    expect(root?.get('--dsw-session-list-edge-inset')).toBe('var(--dsw-sidebar-inline-padding)')
+    expect(root?.get('padding-right')).toBe('var(--dsw-session-list-edge-inset)')
     expect(listArea?.get('margin-left')).toBe('0')
     expect(listArea?.get('padding-left')).toBe('0')
     expect(listArea?.get('margin-right')).toBe('0')

@@ -9,16 +9,16 @@
 
 .frame[data-rightbar-collapsed]:not([data-drawer]),
 .frame[data-rightbar-fullscreen]:not([data-drawer]) {
-  --dsh-frame-trailing-clearance: max(44px, calc(var(--dsh-right-chrome-measured, 148px) + 16px));
+  --dsw-frame-trailing-clearance: max(44px, calc(var(--dsw-right-chrome-measured, 148px) + 16px));
 }
 
 .frame[data-rightbar-collapsed]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)),
 .frame[data-rightbar-fullscreen]:not([data-drawer]):has(:where([data-sidebar-right-chrome] [data-sidebar-right-chrome-leading]:empty, [data-sidebar-right-chrome] [data-sidebar-right-chrome-leading] > [data-slot='sidebar.right.chrome.leading']:empty)) {
-  --dsh-frame-trailing-clearance: max(44px, calc(var(--dsh-right-chrome-measured, 28px) + 16px));
+  --dsw-frame-trailing-clearance: max(44px, calc(var(--dsw-right-chrome-measured, 28px) + 16px));
 }
 
 .frame[data-drawer] {
-  --dsh-frame-trailing-clearance: max(76px, calc(var(--dsh-right-chrome-measured, 148px) + 16px));
+  --dsw-frame-trailing-clearance: max(76px, calc(var(--dsw-right-chrome-measured, 148px) + 16px));
 }
 
 /* While SidePeek owns the right edge and the right sidebar is collapsed,
@@ -33,7 +33,7 @@
    40px caption strip (left of the native minimize/maximize/close overlay),
    leaving full width for the content headers below. */
 :global(html[data-windows-titlebar]:not([data-fullscreen])) .frame {
-  --dsh-frame-trailing-clearance: 0px;
+  --dsw-frame-trailing-clearance: 0px;
 }
 
 /* Only a discrete collapse/expand toggle eases the tracks (the TSX holds
@@ -53,9 +53,9 @@
 
 /* The Windows caption row remains outside every conversation and file panel. */
 :global([data-windows-titlebar]) .frame {
-  --dsh-windows-content-radius: 0px;
+  --dsw-windows-content-radius: 0px;
   box-sizing: border-box;
-  padding-top: var(--dsh-windows-titlebar-height);
+  padding-top: var(--dsw-windows-titlebar-height);
   background: var(--dsw-specific-sidebar-fill);
 }
 
@@ -63,7 +63,7 @@
   content: '';
   position: absolute;
   inset: 0 0 auto;
-  height: var(--dsh-windows-titlebar-height);
+  height: var(--dsw-windows-titlebar-height);
   background: var(--dsw-specific-sidebar-fill);
   -webkit-app-region: drag;
 }
@@ -87,8 +87,8 @@
 /* Inset panel on the chrome-colored frame: the sidebar column sits on the
    chrome, the content is a rounded surface with a hairline ring. */
 .centerCol {
-  --dsh-trail-row-size: 44px;
-  --ovp-top: var(--dsh-trail-row-size);
+  --dsw-trail-row-size: 44px;
+  --ovp-top: var(--dsw-trail-row-size);
   position: relative;
   min-width: 0;
   display: flex;
@@ -116,13 +116,13 @@
 }
 
 .frame[data-mobile] {
-  --dsh-frame-navigation-inset: calc(56px + env(safe-area-inset-bottom, 0px));
-  grid-template-rows: var(--dsh-mobile-chrome, env(safe-area-inset-top, 0px)) minmax(0, 1fr) auto var(--dsh-frame-navigation-inset);
+  --dsw-frame-navigation-inset: calc(56px + env(safe-area-inset-bottom, 0px));
+  grid-template-rows: var(--dsw-mobile-chrome, env(safe-area-inset-top, 0px)) minmax(0, 1fr) auto var(--dsw-frame-navigation-inset);
 }
 
 .mobileChrome {
   grid-area: 1 / 1 / 2 / -1;
-  height: var(--dsh-frame-top-clearance);
+  height: var(--dsw-frame-top-clearance);
 }
 
 .frame[data-drawer] .sidebarCol {
@@ -152,7 +152,7 @@
 }
 
 .frame[data-drawer] .centerCol {
-  --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
   --dsw-frame-top-clearance: 0px;
   grid-area: 2 / 2;
   margin: 0;
@@ -175,7 +175,7 @@
 .frame[data-mobile] .responsiveNavigation { grid-row: 4; }
 
 :global([data-platform='darwin']) .frame[data-mobile] {
-  --dsh-mobile-chrome: var(--dsh-frame-top-clearance);
+  --dsw-mobile-chrome: var(--dsw-frame-top-clearance);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -206,7 +206,7 @@
   flex: none;
   align-items: center;
   gap: 12px;
-  min-block-size: var(--dsh-trail-row-size, 44px);
+  min-block-size: var(--dsw-trail-row-size, 44px);
   padding: 0 14px 0 16px;
   border-block-end: 1px solid var(--dsw-border-subtle);
   color: var(--dsw-text-3);
@@ -214,12 +214,12 @@
 }
 
 .trailBar:not([data-dialog-trail]) {
-  padding-inline-end: calc(14px + var(--dsh-frame-trailing-clearance, 0px));
+  padding-inline-end: calc(14px + var(--dsw-frame-trailing-clearance, 0px));
 }
 
 /*
  * Quiet icon actions at the bar's right end. The bar lives in the center column,
- * below the Windows caption row (the frame is padded by --dsh-windows-titlebar-height)
+ * below the Windows caption row (the frame is padded by --dsw-windows-titlebar-height)
  * and at the macOS content edge, so no caption control sits over it. Dragging the
  * window by the bar stays on the bar's own box; the buttons subtract themselves.
  */
@@ -232,12 +232,12 @@
 }
 
 .trailBar + .mainPanel {
-  --dsh-hero-trail-inset: var(--dsh-trail-row-size);
+  --dsw-hero-trail-inset: var(--dsw-trail-row-size);
 }
 
 .centerMain:not(:has([data-shell-hide-trail])) > .trailBar + .mainPanel {
-  --dsh-frame-trailing-clearance: 0px;
-  --dsh-frame-leading-clearance: 0px;
+  --dsw-frame-trailing-clearance: 0px;
+  --dsw-frame-leading-clearance: 0px;
 }
 
 .trailBack,
@@ -385,11 +385,11 @@
 }
 
 :global([data-platform='darwin']) .trailBar:not([data-dialog-trail]) {
-  padding-inline-start: max(16px, var(--dsh-frame-leading-clearance, 0px));
+  padding-inline-start: max(16px, var(--dsw-frame-leading-clearance, 0px));
 }
 
 :global([data-platform='darwin']) .trailBar + .mainPanel {
-  --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
   --dsw-frame-top-clearance: 0px;
 }
 
@@ -420,21 +420,21 @@
    Declared on the root element rather than the frame so
    overlays portalled to document.body inherit it too. */
 :global(html[data-platform='darwin']) {
-  --dsh-frame-top-clearance: 48px;
+  --dsw-frame-top-clearance: 48px;
   --dsw-frame-top-clearance: 48px;
 }
 
 /* In-frame Windows content already clears the caption through .frame padding. */
 :global(html[data-windows-titlebar]) {
-  --dsh-frame-top-clearance: var(--dsh-windows-titlebar-height);
-  --dsw-frame-top-clearance: var(--dsh-windows-titlebar-height);
-  --dsw-frame-chrome-top: var(--dsh-windows-titlebar-height);
+  --dsw-frame-top-clearance: var(--dsw-windows-titlebar-height);
+  --dsw-frame-top-clearance: var(--dsw-windows-titlebar-height);
+  --dsw-frame-chrome-top: var(--dsw-windows-titlebar-height);
 }
 
 /* Portalled overlays share a viewport inset without adding space to entry pages. */
 :global(html[data-platform='darwin']),
 :global(html[data-windows-titlebar]) {
-  --dsw-frame-overlay-top: calc(var(--dsh-frame-top-clearance) + 20px);
+  --dsw-frame-overlay-top: calc(var(--dsw-frame-top-clearance) + 20px);
 }
 
 :global(html[data-platform='darwin'][data-fullscreen]),
@@ -446,7 +446,7 @@
 /* Native controls live outside the main column while the wide sidebar is open. */
 :global([data-platform='darwin']) .frame:not([data-drawer], [data-sidebar-collapsed]) .centerCol,
 :global([data-windows-titlebar]) .centerCol {
-  --dsh-frame-top-clearance: 0px;
+  --dsw-frame-top-clearance: 0px;
   --dsw-frame-top-clearance: 0px;
 }
 
@@ -469,18 +469,18 @@
    with the native traffic lights (y = 18..30px, center y = 24px) and the
    28px sidebar toggle (y = 10..38px, center y = 24px). */
 :global([data-platform='darwin']) .frame:not([data-drawer]) .centerCol {
-  --dsh-trail-row-size: 36px;
+  --dsw-trail-row-size: 36px;
   margin-top: 6px;
 }
 
 /* Published while the macOS sidebar is collapsed: reserves the traffic lights
    plus the two 28px shell.leading controls (80 + 28 + 8 + 28 + 12 = 156px). */
 :global([data-platform='darwin']) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 156px;
+  --dsw-frame-leading-clearance: 156px;
 }
 
 :global([data-platform='darwin'][data-fullscreen]) .frame[data-sidebar-collapsed]:not([data-drawer]) {
-  --dsh-frame-leading-clearance: 84px;
+  --dsw-frame-leading-clearance: 84px;
 }
 
 /* Reopen and New Session controls in the macOS window-chrome band at exact

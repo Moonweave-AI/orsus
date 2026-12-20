@@ -65,7 +65,7 @@ describe('ui-theme host', () => {
     expect(rowText(collect(ctx)[1])).toContain('const preference = "dark"')
     expect(rowText(collect(ctx)[1])).toContain('"22px"')
     await configuration.update({ density: 'compact', accent: 'rose' })
-    expect(rowText(collect(ctx)[1])).toContain('"--dsh-ui-density-offset":"-4px"')
+    expect(rowText(collect(ctx)[1])).toContain('"--dsw-ui-density-offset":"-4px"')
     expect(rowText(collect(ctx)[1])).toContain('document.body.dataset.accent = "rose"')
     await fiber.dispose()
     expect(collect(ctx)).toEqual([{ kind: 'script', placement: 'head', text: 'window.afterTheme=true' }])
