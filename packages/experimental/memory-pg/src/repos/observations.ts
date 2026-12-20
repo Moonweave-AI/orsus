@@ -1079,6 +1079,7 @@ export class ObservationRepository {
         `SELECT DISTINCT o.namespace, o.session_id FROM memory.observations o
          JOIN memory.jobs j ON j.tenant_id = o.tenant_id AND j.scope_id = o.namespace
            AND j.job_type = 'segment' AND j.idempotency_key = 'retain:' || o.observation_id
+           AND j.status IN ('pending', 'running', 'retry')
          LEFT JOIN memory.retain_checkpoints c ON c.tenant_id = o.tenant_id AND c.namespace = o.namespace AND c.session_id = o.session_id
          WHERE o.tenant_id = $1 AND o.namespace = ANY($2::text[]) AND o.session_id = ANY($3::text[])
            AND o.retention_status = 'active'
@@ -1088,6 +1089,35 @@ export class ObservationRepository {
                OR (t.target_type = 'scope' AND t.scope_id = o.namespace)))
          ORDER BY o.session_id, o.namespace`, [ctx.tenantId, namespaces, sessionIds])
       return rows.rows.map(row => ({ namespace: row.namespace, sessionId: row.session_id }))
+    })
+  }
+
+  /**
+   * Return observation IDs whose Retain segmentation job was explicitly cancelled.
+   * @param ctx - Authenticated tenant context.
+   * @param namespace - Qualified namespace containing the observations.
+   * @param observationIds - Observation IDs to inspect.
+   * @returns Set of observation IDs whose `segment` job has status `'cancelled'`.
+   */
+  async listCancelledRetainObservationIds(
+    ctx: TenantContext,
+    namespace: string,
+    observationIds: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    if (observationIds.length === 0) return new Set()
+    const keys = observationIds.map(id => `retain:${id}`)
+    return this.#conn.withTenantTransaction(ctx, async (client) => {
+      const rows = await client.query<{ idempotency_key: string }>(
+        `SELECT idempotency_key FROM memory.jobs
+         WHERE tenant_id = $1 AND scope_id = $2 AND job_type = 'segment' AND status = 'cancelled'
+           AND idempotency_key = ANY($3::text[])`,
+        [ctx.tenantId, namespace, keys],
+      )
+      const cancelled = new Set<string>()
+      for (const row of rows.rows) {
+        if (row.idempotency_key.startsWith('retain:')) cancelled.add(row.idempotency_key.slice('retain:'.length))
+      }
+      return cancelled
     })
   }
 
