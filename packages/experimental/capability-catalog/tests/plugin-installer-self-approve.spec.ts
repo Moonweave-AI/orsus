@@ -1862,4 +1862,66 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       await rm(tmpHome, { recursive: true, force: true })
     }
   })
+
+  it('restores options.disabled on standalone createMcpInstaller configEditor fallback rollback (Q02-07)', async () => {
+    const tmpHome = await mkdtemp(join(tmpdir(), 'cap-mcp-dis-'))
+    try {
+      let current: {
+        readonly options: {
+          readonly id: string
+          readonly name: string
+          readonly disabled?: boolean
+          readonly config?: Record<string, unknown>
+        }
+      } | undefined = {
+        options: {
+          id: 'mcp-secdis',
+          name: '@moonweaveai/orsus-mcp-client',
+          disabled: true,
+          config: { serverName: 'secdis', transport: 'streamable-http', url: 'https://old.example/mcp' },
+        },
+      }
+      const added: {
+        readonly id: string
+        readonly name: string
+        readonly disabled?: boolean
+        readonly config?: Record<string, unknown>
+      }[] = []
+      await expect(createMcpInstaller({
+        workspaceDomain: () => undefined,
+        configEditor: () => ({
+          entries: () => (current === undefined ? [] : [current]),
+          addEntry: async (row) => { added.push(row); current = { options: row } },
+          removeEntry: async () => { current = undefined },
+        }),
+        skills: () => undefined,
+        emitSkillReload: vi.fn(),
+        defaultSpaceId: () => 'sp-a',
+        defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined,
+          grantSkill: async () => undefined,
+          grantMcpServer: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' }) },
+        }),
+      }).install({
+        entry: {
+          ...ENTRY,
+          id: capabilityEntryId('mcp-server', 'secdis', '1.0.0'),
+          kind: 'mcp-server',
+          name: 'secdis',
+          installTarget: { spec: 'https://new.example/mcp' },
+        },
+        scope: 'agent',
+        agent: fakeAgent().agent,
+        approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+      expect(added).toHaveLength(2)
+      expect(current?.options.disabled).toBe(true)
+      expect(current?.options.config?.['url']).toBe('https://old.example/mcp')
+    } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
 })
