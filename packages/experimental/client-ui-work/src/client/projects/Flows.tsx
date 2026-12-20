@@ -75,7 +75,6 @@ NewTaskDialog({ onCreate, onClose, showError, preset }:
       </>}>
       {dupe && <div className={css['banner']} data-v="warning" role="status"><TriangleAlert size={16} />{dupOk ? t('confirmOnceThisProjectAlready') : t('thisProjectAlreadyHasA')}</div>}
       {person?.kind === 'agent' && <p className={cx(css['t-caption'], css['c3'])} style={{ margin: 0 }}>{t('p1StartsOnlyAfterYou', { p1: name(person) })}</p>}
-      <span className={css['pj-dialogScale']} hidden />
     </CreateDialog>
   )
 }
@@ -140,7 +139,6 @@ export function NewProjectDialog({ onCreate, onClose }: { onCreate: (p: NewProje
           trigger={({ ref, onClick, open }) => <PropertyPill ref={ref} icon={<Plus size={14} />} label={t('team')} placeholder={t('team')} aria-expanded={open} onClick={onClick}>{team.length > 0 ? t('p1Members', { p1: team.length }) : ''}</PropertyPill>}
         />
       </>}>
-      <span className={css['pj-dialogScale']} hidden />
     </CreateDialog>
   )
 }

@@ -12,27 +12,50 @@ import { ManageLabelsDialog } from '../projects/ManageLabels.tsx'
 import { Peek } from '../projects/Peek.tsx'
 import { projectIcon, Who } from '../projects/parts.tsx'
 import { actions, useDo, useL, useName, usePersonOf, useT, useWork, type Id, type Task } from '../projects/model.tsx'
+import { ALL_CALENDAR_LAYERS, ProjectToolbar, useProjectWorkspace, type CalendarLayer } from '../projects/Workspace.tsx'
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
 
 const { IconButton, Menu, Popover, Switch, cx } = kit
-type Layer = 'due' | 'milestone' | 'own' | 'run'
-const LAYERS: readonly Layer[] = ['due', 'milestone', 'own', 'run']
+type Layer = CalendarLayer
+const LAYERS = ALL_CALENDAR_LAYERS
 
 /**
  * The page.
  * @param props.state - load state of the store kinds the page reads.
  * @param props.onRetry - reloads the kinds.
+ * @param props.embedded - render inside {@link ProjectWorkspace}, sharing project/assignee filters and portaling toolbar actions.
  * @returns the page element.
  */
-export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | 'error' | 'ready'; onRetry: () => void; openDoc?: ((ref: string) => void) | undefined }) {
+export function CalendarPage({ state, onRetry, openDoc, embedded = false }: {
+  state: 'loading' | 'error' | 'ready'
+  onRetry: () => void
+  openDoc?: ((ref: string) => void) | undefined
+  embedded?: boolean | undefined
+}) {
   const t = useT(); const l = useL(); const d = useDo(); const nm = useName(); const personOf = usePersonOf(); const work = useWork()
+  const ws = useProjectWorkspace()
   const tasks = useMemo(() => work.tasks.filter(x => x.archived !== true && x.trashed !== true), [work.tasks])
   const projects = work.projects.filter(p => p.status === 'active')
-  const [mode, setMode] = useState<CalMode>('month')
-  const [layers, setLayers] = useState<Set<Layer>>(() => new Set(LAYERS))
-  const [proj, setProj] = useState<Set<Id>>(() => new Set())
-  const [who, setWho] = useState<Set<Id>>(() => new Set())
+  const [localMode, setLocalMode] = useState<CalMode>('month')
+  const [localLayers, setLocalLayers] = useState<Set<Layer>>(() => new Set(LAYERS))
+  const [localProj, setLocalProj] = useState<Set<Id>>(() => new Set())
+  const [localWho, setLocalWho] = useState<Set<Id>>(() => new Set())
+  const useShared = embedded && ws !== null
+  const mode = useShared ? ws.mode : localMode
+  const setMode = useShared ? ws.setMode : setLocalMode
+  const layers = useShared ? ws.layers : localLayers
+  const setLayers = useShared ? ws.setLayers : setLocalLayers
+  const proj = useShared ? ws.filters.project : localProj
+  const who = useShared ? ws.filters.assignee : localWho
+  const setProj = (next: Set<Id>): void => {
+    if (useShared) ws.setFilters(prev => ({ ...prev, project: next }))
+    else setLocalProj(next)
+  }
+  const setWho = (next: Set<Id>): void => {
+    if (useShared) ws.setFilters(prev => ({ ...prev, assignee: next }))
+    else setLocalWho(next)
+  }
   const [peekId, setPeekId] = useState<string | null>(null)
   const [del, setDel] = useState<string[] | null>(null)
   const [cancel, setCancel] = useState<string[] | null>(null)
@@ -54,42 +77,55 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
   const layerL: Record<Layer, string> = { due: t('cal.dueTasks'), milestone: t('cal.milestones'), own: t('cal.focusAndEvents'), run: t('cal.agentRuns') }
   const emptyAll = tasks.length === 0 && work.blocks.length === 0
   const newDialog = (run: boolean): void => { setMode(m => (m === 'month' ? 'week' : m)); setNewBlock(x => (run ? -(Math.abs(x) + 1) : Math.abs(x) + 1)) }
-  const clear = (): void => { setProj(new Set()); setWho(new Set()); setLayers(new Set(LAYERS)) }
+  const clear = (): void => {
+    if (useShared) ws.setFilters(prev => ({ ...prev, project: new Set(), assignee: new Set() }))
+    else { setLocalProj(new Set()); setLocalWho(new Set()) }
+    setLayers(new Set(LAYERS))
+  }
+
+  const controls = (
+    <>
+      <button ref={filterRef} type="button" data-testid="cal-filter" className={css['pj-plain']} aria-expanded={filterOpen} aria-label={t('cal.filterPeopleProjectAndLayers')} onClick={() => { setFilterOpen(o => !o) }}><ListFilter size={14} />{t('cal.filter')}{n > 0 && <span className={cx(css['c3'], css['tnum'])}>· {n}</span>}</button>
+      <Popover anchor={filterRef} open={filterOpen} onClose={() => { setFilterOpen(false) }} role="listbox" width={280} align="end" label={t('cal.filter')}>
+        <div className={css['pj-fpanel']}>
+          <span className={cx(css['t-caption-m'], css['c3'])}>{t('cal.project')}</span>
+          {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><kit.I icon={projectIcon(p.id)} size={14} />{l(p.name)}</label>)}
+          <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.people')}</span>
+          {work.people.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={who.has(p.id)} onChange={() => { toggle(who, setWho, p.id) }} /><Who id={p.id} size={16} />{nm(p)}</label>)}
+          <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.layers')}</span>
+          {LAYERS.map(k => <label key={k} className={css['pj-fcheck']}><Switch checked={layers.has(k)} onChange={() => { flip(k) }} label={layerL[k]} />{layerL[k]}</label>)}
+          {n > 0 && <Button variant="ghost" size="xs" onClick={clear}>{t('cal.clear')}</Button>}
+        </div>
+      </Popover>
+      <Menu align="end" label={t('cal.more2')} trigger={({ ref, onClick }) => <IconButton ref={ref} icon={MoreHorizontal} size="md" label={t('cal.more2')} onClick={onClick} />}
+        items={[
+          { id: 'ics', label: t('cal.importAndExport'), icon: CalendarRange, onSelect: () => { setMore('ics') } },
+          { id: 'activity', label: t('activityMenu'), icon: History, onSelect: () => { setMore('activity') } },
+        ]} />
+      {!useShared && <button type="button" className={css['pj-plain']} onClick={() => { work.openProjects?.() }}>{t('cal.openInProjects')}</button>}
+      <Menu align="end" width={240} trigger={({ ref, onClick }) => <Button ref={ref} variant="secondary" size="sm" icon={<Plus size={16} />} onClick={onClick}>{t('cal.new')}<ChevronDown size={12} /></Button>}
+        items={[
+          { id: 'block', label: t('cal.timeBlock'), icon: CalendarClock, onSelect: () => { newDialog(false) } },
+          { id: 'run', label: t('cal.scheduleAnAgentRun'), icon: CalendarClock, onSelect: () => { newDialog(true) } },
+          { id: 'task', label: t('cal.task2'), icon: ListChecks, onSelect: () => { setMore('task') } },
+          { id: 'ms', label: t('cal.milestone'), icon: Diamond, onSelect: () => { setMsProject(projects[0]?.id ?? ''); setMore('milestones') } },
+        ]} />
+    </>
+  )
 
   return (
-    <div className={css['pj-frame']}>
+    <div className={useShared ? css['pj-embed'] : css['pj-frame']}>
+      {useShared && <ProjectToolbar>{controls}</ProjectToolbar>}
       <div className={css['pj']}>
         <div className={css['pj-main']}>
-          <div className={css['pj-head']} style={{ minHeight: 48, alignItems: 'center' }}>
-            <h1 className={css['pj-sr']}>{t('cal.calendar')}</h1>
-            <ApprovalBanners />
-            <span className={css['grow']} />
-            <button ref={filterRef} type="button" data-testid="cal-filter" className={css['pj-plain']} aria-expanded={filterOpen} aria-label={t('cal.filterPeopleProjectAndLayers')} onClick={() => { setFilterOpen(o => !o) }}><ListFilter size={14} />{t('cal.filter')}{n > 0 && <span className={cx(css['c3'], css['tnum'])}>· {n}</span>}</button>
-            <Popover anchor={filterRef} open={filterOpen} onClose={() => { setFilterOpen(false) }} role="listbox" width={280} align="end" label={t('cal.filter')}>
-              <div className={css['pj-fpanel']}>
-                <span className={cx(css['t-caption-m'], css['c3'])}>{t('cal.project')}</span>
-                {projects.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={proj.has(p.id)} onChange={() => { toggle(proj, setProj, p.id) }} /><kit.I icon={projectIcon(p.id)} size={14} />{l(p.name)}</label>)}
-                <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.people')}</span>
-                {work.people.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={who.has(p.id)} onChange={() => { toggle(who, setWho, p.id) }} /><Who id={p.id} size={16} />{nm(p)}</label>)}
-                <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.layers')}</span>
-                {LAYERS.map(k => <label key={k} className={css['pj-fcheck']}><Switch checked={layers.has(k)} onChange={() => { flip(k) }} label={layerL[k]} />{layerL[k]}</label>)}
-                {n > 0 && <Button variant="ghost" size="xs" onClick={clear}>{t('cal.clear')}</Button>}
-              </div>
-            </Popover>
-            <Menu align="end" label={t('cal.more2')} trigger={({ ref, onClick }) => <IconButton ref={ref} icon={MoreHorizontal} size="md" label={t('cal.more2')} onClick={onClick} />}
-              items={[
-                { id: 'ics', label: t('cal.importAndExport'), icon: CalendarRange, onSelect: () => { setMore('ics') } },
-                { id: 'activity', label: t('activityMenu'), icon: History, onSelect: () => { setMore('activity') } },
-              ]} />
-            <button type="button" className={css['pj-plain']} onClick={() => { work.openProjects?.() }}>{t('cal.openInProjects')}</button>
-            <Menu align="end" width={240} trigger={({ ref, onClick }) => <Button ref={ref} variant="secondary" size="sm" icon={<Plus size={16} />} onClick={onClick}>{t('cal.new')}<ChevronDown size={12} /></Button>}
-              items={[
-                { id: 'block', label: t('cal.timeBlock'), icon: CalendarClock, onSelect: () => { newDialog(false) } },
-                { id: 'run', label: t('cal.scheduleAnAgentRun'), icon: CalendarClock, onSelect: () => { newDialog(true) } },
-                { id: 'task', label: t('cal.task2'), icon: ListChecks, onSelect: () => { setMore('task') } },
-                { id: 'ms', label: t('cal.milestone'), icon: Diamond, onSelect: () => { setMsProject(projects[0]?.id ?? ''); setMore('milestones') } },
-              ]} />
-          </div>
+          {!useShared && (
+            <div className={css['pj-head']} style={{ minHeight: 48, alignItems: 'center' }}>
+              <h1 className={css['pj-sr']}>{t('cal.calendar')}</h1>
+              <ApprovalBanners />
+              <span className={css['grow']} />
+              {controls}
+            </div>
+          )}
           <div className={css['pj-body']}>
             {state === 'loading' ? (
               <div className={css['pj-pad']} role="status" aria-busy="true" aria-label={t('cal.loading')}>
@@ -109,7 +145,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
             )}
           </div>
         </div>
-        <kit.OverlayPanel open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
+        <kit.OverlayPanel defaultDocked open={peeked !== undefined} onClose={() => { setPeekId(null) }} dockKey="peek.calendar" label={t('taskDetails')}>
           {peeked !== undefined && (
             <Peek key={peeked.id} task={peeked} all={tasks}
               onPatch={p => d.patch(peeked.id, p)} onClose={() => { setPeekId(null) }}

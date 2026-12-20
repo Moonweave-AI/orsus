@@ -183,8 +183,8 @@ describe('Calendar page', () => {
     // Drop an unknown block id and empty text/plain
     fireEvent.drop(cell, { dataTransfer: { getData: () => '', setData: () => undefined } })
     // Click milestone and block in month cell, then click "+N more" to enter day view
-    fireEvent.click(screen.getByText('Beta'))
-    fireEvent.click(screen.getByText('Focus time'))
+    fireEvent.click(screen.getAllByText('Beta')[0] as HTMLElement)
+    fireEvent.click(screen.getAllByText('Focus time')[0] as HTMLElement)
     const moreBtn = screen.getByRole('button', { name: /\+\d+ more/ })
     fireEvent.click(moreBtn)
     expect(heading()).toContain('Monday')

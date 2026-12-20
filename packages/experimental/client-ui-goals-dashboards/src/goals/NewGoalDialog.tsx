@@ -193,7 +193,6 @@ export function NewGoalDialog({ t, people, defaultOwner, existingTitles, now, on
           <QuietField size="sm" width={64} value={to} onChange={setTo} label={t('result.target')} />
         </div>
       </div>
-      <span className={css.goalDialogScale} hidden />
     </CreateDialog>
   )
 }

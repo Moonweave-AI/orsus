@@ -1,4 +1,5 @@
 /** Source-safe Goals panel registration, owned by the plugin fiber. */
+import { createElement, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import type { Context } from '@moonweaveai/cordis'
 import type {} from '@moonweaveai/orsus-client-locale/client'
 import type {} from '@moonweaveai/orsus-client-ui-entity-surface/client'
@@ -15,6 +16,13 @@ import { Goals, type GoalsAux, type GoalsInjected, type GoalsView } from './Goal
 import { en, zh, NS, type GoalsKey } from './locales.ts'
 import type { GoalPersonOption } from './NewGoalDialog.tsx'
 import { outcomeOf, viewOf } from './outcome.ts'
+
+declare module '@moonweaveai/cordis' {
+  interface Context {
+    /** Embedded Goals renderer mounted inside the unified 4-tab Projects workspace. */
+    uiGoalsWorkspaceComponent?: (props: { readonly toolbarHost: HTMLElement | null }) => ReactNode
+  }
+}
 
 declare module '@moonweaveai/orsus-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -338,4 +346,39 @@ export function registerGoals(ctx: Context): void {
   ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
     name: 'sidebar.panellist', id: PANEL_ID, order: 24, locale: NS, label: () => t('panel'),
   }, IconGoalOutlineRegular))
+  ctx.effect(() => {
+    const EmbeddedGoals = ({ toolbarHost }: { readonly toolbarHost: HTMLElement | null }): ReactNode => {
+      const bound = useMemo(() => injected(), [])
+      const useViewHook = <R>(selector: (value: GoalsView) => R): R => (
+        selector(useSyncExternalStore(
+          listener => view.subscribe(listener),
+          () => view.getSnapshot(),
+          () => view.getSnapshot(),
+        ))
+      )
+      const useAuxHook = <R>(selector: (value: GoalsAux) => R): R => (
+        selector(useSyncExternalStore(
+          listener => aux.subscribe(listener),
+          () => aux.getSnapshot(),
+          () => aux.getSnapshot(),
+        ))
+      )
+      return createElement(Authorized, {
+        run: bound.run,
+        reload: bound.reload,
+        nameOf: bound.nameOf,
+        now: bound.now,
+        viewerId: bound.viewerId,
+        openProject: bound.openProject,
+        openGoalSession: bound.openGoalSession,
+        loadActivity: bound.loadActivity,
+        t,
+        useView: useViewHook,
+        useAux: useAuxHook,
+        embedded: true,
+        toolbarHost,
+      })
+    }
+    return ctx.provide('uiGoalsWorkspaceComponent', EmbeddedGoals)
+  }, 'client-ui-goals-dashboards: embedded workspace component')
 }
