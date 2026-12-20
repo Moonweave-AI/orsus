@@ -810,7 +810,7 @@ describe('Q04 table row identity and linked-page restore regressions', () => {
     expect(readRows(domain, db1, actor).find(row => row.id === 'r-human')?.rowPageId).toBe(child.page.id)
 
     // Moving a linked child page under DB2 must NOT auto-adopt it onto DB2 or dual-link it.
-    await registry.movePage(child.page.id, db2, undefined, actor.id)
+    await registry.movePage(child.page.id, db2, null, actor.id)
     await new Promise(resolve => setImmediate(resolve))
     await reconcileSpaceDatabasesFromLedger({
       space: registry, domain: knowledge(), now: () => Date.now(), rootOf: () => undefined,

@@ -1142,7 +1142,7 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
     const replayTeam = async (h: Awaited<ReturnType<typeof setup>>) => {
       await h.ctx.sessions.flush(h.lead.session)
       const events = h.lead.session.snapshotEvents()
-      let state = teamProjectionDefinition.init({ id: h.lead.id, header: h.lead.session.header })
+      let state = teamProjectionDefinition.init(h.lead.session.header)
       for (const event of events) {
         state = teamProjectionDefinition.apply(state, event)
       }
@@ -1160,7 +1160,7 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
           description: 'Must wait for the active wave lock',
         })
       }
-      await origTaskFlush(session)
+      return await origTaskFlush(session)
     })
     const waveTaskRes = await taskMix.ctx.agentTeams.dispatchWave(taskMix.lead, {
       label: 'Mixed Task Wave',
@@ -1196,7 +1196,7 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
           signal: SIGNAL,
         })
       }
-      await origSpawnFlush(session)
+      return await origSpawnFlush(session)
     })
     const waveSpawnRes = await spawnMix.ctx.agentTeams.dispatchWave(spawnMix.lead, {
       label: 'Mixed Spawn Wave',
@@ -1238,7 +1238,7 @@ describe('Agent Teams swarm orchestration and context engineering', () => {
           signal: SIGNAL,
         })
       }
-      await origMsgFlush(session)
+      return await origMsgFlush(session)
     })
     const waveMsgRes = await msgMix.ctx.agentTeams.dispatchWave(msgMix.lead, {
       label: 'Mixed Auto-Spawn Wave',
