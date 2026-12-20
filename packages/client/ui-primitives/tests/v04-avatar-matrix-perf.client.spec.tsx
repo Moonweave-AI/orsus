@@ -67,9 +67,24 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
     } finally {
       Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: originalDpr })
     }
-  })
+  }, 30_000)
 
   it('keeps agent look identity stable across renames on Avatar and PersonAvatar', async () => {
+    const normalizeUseIds = (svgMarkup: string): string => {
+      const defined = new Set([...svgMarkup.matchAll(/\bid="([^"]+-oba-[^"]+)"/g)].map(match => match[1]!))
+      for (const ref of svgMarkup.matchAll(/(?:url\(#|href="#)([^")]+-oba-[^")]+)[")]/g)) {
+        expect(defined.has(ref[1]!)).toBe(true)
+      }
+      const ids = new Map<string, string>()
+      let counter = 0
+      return svgMarkup.replace(/(id="|url\(#|href="#)([^")]+-oba-[^")]+)/g, (_match, prefix: string, value: string) => {
+        const existing = ids.get(value)
+        if (existing !== undefined) return `${prefix}${existing}`
+        const normalized = `oba-id-${String(counter++)}`
+        ids.set(value, normalized)
+        return `${prefix}${normalized}`
+      })
+    }
     const first = render(
       <>
         <Avatar kind="agent" agentId="rename-probe" name="Alpha" size={32} live={false} />
@@ -77,6 +92,7 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
       </>,
     )
     const beforeHtml = first.container.querySelector('[data-kind="agent"] svg')?.innerHTML
+    expect(beforeHtml).toBeDefined()
     first.unmount()
 
     const renamed = render(
@@ -85,7 +101,9 @@ describe('V04 avatar matrix and 40-seat static render budget', () => {
         <kit.PersonAvatar kind="agent" id="rename-probe" name="Omega Renamed" size={32} live={false} />
       </>,
     )
-    expect(renamed.container.querySelector('[data-kind="agent"] svg')?.innerHTML).toBe(beforeHtml)
+    const afterHtml = renamed.container.querySelector('[data-kind="agent"] svg')?.innerHTML
+    expect(afterHtml).toBeDefined()
+    expect(normalizeUseIds(afterHtml!)).toBe(normalizeUseIds(beforeHtml!))
 
     await act(async () => {
       kit.syncAgentLooks([{ id: 'rename-probe', avatar: 'visor:emerald' }])

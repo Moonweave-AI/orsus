@@ -36,6 +36,16 @@ const OWNER_ONLY: Readonly<Record<string, readonly string[]>> = {
 const EXCLUDED: Readonly<Record<string, string>> = {
   [spaceLocalOwnerEndpoint]: 'Reports the automatic binding of the transport Peer. A member proof would replace that Peer.',
   'workspace/watch': 'A stream. The proof allowlist covers unary routes only.',
+  'knowledgePage/setClientAcl': 'Mutates host-global OpenMemory per-client ACLs without Space scoping.',
+  'knowledgePage/getEngineStatus': 'Reads host-global memory engine status and runtime configuration.',
+  'knowledgePage/getLocalModelStatus': 'Reads host-global local retrieval model download and reindex status.',
+  'knowledgePage/updateEngineSettings': 'Mutates host-global storage mode, PostgreSQL URL, and LLM role overrides.',
+  'knowledgePage/testPostgresConnection': 'Probes arbitrary host or network PostgreSQL connection strings.',
+  'knowledgePage/manageLocalModel': 'Downloads, verifies, unloads, or removes host-global local model packs.',
+  'knowledgePage/runEngineDoctor': 'Runs host-global memory engine diagnostics.',
+  'knowledgePage/createBackup': 'Writes a host-global memory backup snapshot to disk.',
+  'knowledgePage/restoreBackup': 'Restores a host-global memory backup snapshot from disk.',
+  'knowledgePage/repairEngine': 'Executes host-global memory engine remediation actions.',
 }
 
 function remoteEndpoints(file: string): string[] {

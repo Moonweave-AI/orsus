@@ -152,6 +152,18 @@ async function boot(web = false, media = new MemoryMediaPool()) {
     makeTask() { return 'task' }
 
     @Remote
+    setClientAcl() { return 'acl' }
+
+    @Remote
+    updateEngineSettings() { return 'settings' }
+
+    @Remote
+    createBackup() { return 'backup' }
+
+    @Remote
+    restoreBackup() { return 'restore' }
+
+    @Remote
     askAll() {
       const invocation = this.ctx.invocation
       return invocation === undefined ? null : SpacePeerAuth.verifiedSpaceMember(invocation.peer) ?? null
@@ -524,8 +536,26 @@ describe('Space peer authentication', () => {
       'knowledgePage/traceRecall',
       'knowledgePage/pauseMemory',
       'knowledgePage/resolveGovernance',
+      'knowledgePage/reviewProcedure',
+      'knowledgePage/flushSession',
+      'knowledgePage/forgetSource',
+      'knowledgePage/getFactHistory',
+      'knowledgePage/queryGraph',
+      'knowledgePage/batchMutateMemories',
+      'knowledgePage/createEdge',
+      'knowledgePage/invalidateEdge',
+      'knowledgePage/updateEntityProfile',
+      'knowledgePage/mergeEntities',
+      'knowledgePage/triggerBackfill',
+      'knowledgePage/exportMemories',
+      'knowledgePage/listMentalModels',
+      'knowledgePage/triggerReflect',
     ])
     expect(spacePeerUnaryEndpoints).not.toContain('knowledgePage/*')
+    expect((await rawCall(fetch, 'knowledgePage/setClientAcl', {}, proof)).status).toBe(403)
+    expect((await rawCall(fetch, 'knowledgePage/updateEngineSettings', {}, proof)).status).toBe(403)
+    expect((await rawCall(fetch, 'knowledgePage/createBackup', {}, proof)).status).toBe(403)
+    expect((await rawCall(fetch, 'knowledgePage/restoreBackup', {}, proof)).status).toBe(403)
     expect(await (await rawCall(fetch, 'knowledgePage/ask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'asked' } })
     expect(await (await rawCall(fetch, 'knowledgePage/saveAsPage', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'saved' } })
     expect(await (await rawCall(fetch, 'knowledgePage/makeTask', {}, proof)).json()).toMatchObject({ result: { ok: true, value: 'task' } })
