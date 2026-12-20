@@ -3082,8 +3082,8 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
       })
       if (updated === null) return null
       return {
-        job_id: updated.jobId,
         tenant_id: updated.tenantId,
+        job_id: updated.jobId,
         job_type: parseJobType(updated.jobType),
         idempotency_key: updated.idempotencyKey,
         payload: updated.payload,
@@ -3093,10 +3093,8 @@ export class PgStorageAdapter implements CompleteMemoryStoragePort {
         lease_owner: updated.leaseOwner,
         fence: updated.fence,
         attempts: updated.attempts,
-        max_attempts: updated.maxAttempts,
-        last_error: updated.lastError,
-        created_at: updated.createdAt.toISOString(),
-        updated_at: updated.updatedAt.toISOString(),
+        result_ref: updated.resultRef,
+        ...(updated.lastError === null ? {} : { last_error: updated.lastError }),
       }
     } catch (err: unknown) {
       mapPgError(err)
