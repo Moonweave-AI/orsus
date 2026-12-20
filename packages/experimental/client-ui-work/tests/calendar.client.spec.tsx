@@ -1,6 +1,8 @@
 /* oxlint-disable @stylistic/max-len -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
 // @vitest-environment jsdom
 /** Calendar page over the store: month and week grids, filters, block dialog, drag and drop, and ICS. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
@@ -733,5 +735,11 @@ describe('calendar helpers', () => {
     } finally {
       delete document.documentElement.dataset['weekStart']
     }
+  })
+
+  it('lets the narrow Calendar toolbar grow to fit wrapped rows without overlapping the grid', () => {
+    const css = readFileSync(join(process.cwd(), 'packages/experimental/client-ui-work/src/client/projects/projects.module.css'), 'utf8')
+    expect(css).toContain('.pj-calbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; height: auto; min-height: 44px; padding-block: 9px; }')
+    expect(css).toContain('.pj-calbar { flex-wrap: wrap; row-gap: 6px; height: auto; min-height: 44px; }')
   })
 })

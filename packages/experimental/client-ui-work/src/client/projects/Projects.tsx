@@ -38,6 +38,7 @@ export interface ProjectsPageProps extends WorkNavigationProps {
   readonly initialTab?: WorkTab | undefined
   readonly calendarState?: 'loading' | 'error' | 'ready' | undefined
   readonly onSelectTabRequest?: ((listener: (tab: WorkTab) => void) => () => void) | undefined
+  readonly onClearPeek?: ((listener: () => void) => () => void) | undefined
   readonly renderGoals?: ((toolbarHost: HTMLElement | null) => ReactNode) | undefined
 }
 
@@ -60,7 +61,7 @@ export function ProjectsPage(props: ProjectsPageProps) {
 
 function ProjectsWorkspaceBody({
   state, calendarState, onRetry, onCreateRequest, onFocusTask, onFocusProject,
-  onSelectTabRequest, onProjectCrumb, openDoc, renderGoals, openGoals, tasks, projects,
+  onSelectTabRequest, onClearPeek, onProjectCrumb, openDoc, renderGoals, openGoals, tasks, projects,
 }: ProjectsPageProps & { readonly tasks: readonly Task[]; readonly projects: readonly Project[] }) {
   const ws = useProjectWorkspace()
   if (ws === null) throw new Error('ProjectsWorkspaceBody requires an enclosing ProjectWorkspace')
@@ -95,6 +96,7 @@ function ProjectsWorkspaceBody({
     setPeekProjectId(projectId)
   }), [onFocusProject, setTab])
   useEffect(() => onSelectTabRequest?.((nextTab) => { setTab(nextTab) }), [onSelectTabRequest, setTab])
+  useEffect(() => onClearPeek?.(() => { setPeekId(null); setPeekProjectId(null) }), [onClearPeek])
 
   useEffect(() => {
     if (onProjectCrumb === undefined) return

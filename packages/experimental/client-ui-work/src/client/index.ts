@@ -132,6 +132,21 @@ export function apply(ctx: ClientContext): void {
   const closePeek = (): void => {
     ctx.get('sidePeek')?.close()
   }
+  const clearPeekListeners = new Set<() => void>()
+  let pendingClearPeek = false
+  const onClearPeek = (listener: () => void): () => void => {
+    clearPeekListeners.add(listener)
+    if (pendingClearPeek) {
+      pendingClearPeek = false
+      listener()
+    }
+    return () => { clearPeekListeners.delete(listener) }
+  }
+  const clearPeek = (): void => {
+    closePeek()
+    if (clearPeekListeners.size === 0) pendingClearPeek = true
+    else for (const listener of clearPeekListeners) listener()
+  }
   const tabListeners = new Set<(tab: WorkTab) => void>()
   let pendingTab: WorkTab | undefined
   const onSelectTabRequest = (listener: (tab: WorkTab) => void): () => void => {
@@ -148,6 +163,59 @@ export function apply(ctx: ClientContext): void {
     if (tabListeners.size === 0) pendingTab = tab
     else for (const listener of tabListeners) listener(tab)
   }
+  const safeDecodeHashSegment = (value: string): string => {
+    try {
+      return decodeURIComponent(value)
+    } catch (_error) {
+      // Malformed percent-encoding falls back to the raw segment rather than throwing on navigation.
+      return value
+    }
+  }
+  const syncWorkRouteFromHash = (): void => {
+    if (typeof window === 'undefined') return
+    const rawHash = window.location.hash.split('?')[0]?.trim() ?? ''
+    const lower = rawHash.toLowerCase()
+    if (lower === '#/projects' || lower === '#/projects/') {
+      clearPeek()
+      selectWorkTab('tasks')
+      return
+    }
+    if (!lower.startsWith('#/projects/')) return
+    if (lower === '#/projects/overview' || lower === '#/projects/overview/') {
+      clearPeek()
+      selectWorkTab('projects')
+      return
+    }
+    if (lower === '#/projects/tasks' || lower === '#/projects/tasks/') {
+      selectWorkTab('tasks')
+      return
+    }
+    if (lower === '#/projects/goals' || lower === '#/projects/goals/') {
+      selectWorkTab('goals')
+      return
+    }
+    if (lower === '#/projects/calendar' || lower === '#/projects/calendar/') {
+      selectWorkTab('calendar')
+      return
+    }
+    if (lower.startsWith('#/projects/project/')) {
+      const rawProjectId = rawHash.slice('#/projects/project/'.length).split('/')[0]?.trim() ?? ''
+      if (rawProjectId !== '') focusProject(safeDecodeHashSegment(rawProjectId))
+      return
+    }
+    const rawTaskId = rawHash.slice('#/projects/'.length).split('/')[0]?.trim() ?? ''
+    if (rawTaskId !== '') focusTask(safeDecodeHashSegment(rawTaskId))
+  }
+  ctx.effect(() => {
+    if (typeof window === 'undefined') return () => {}
+    syncWorkRouteFromHash()
+    window.addEventListener('hashchange', syncWorkRouteFromHash)
+    window.addEventListener('popstate', syncWorkRouteFromHash)
+    return () => {
+      window.removeEventListener('hashchange', syncWorkRouteFromHash)
+      window.removeEventListener('popstate', syncWorkRouteFromHash)
+    }
+  }, 'client-ui-work: hash deep-link routing')
   const goalsEmbedStore = createSnapshotStore<{
     readonly component: ((props: { readonly toolbarHost: HTMLElement | null }) => ReactNode) | null
   }>({ component: null })
@@ -235,6 +303,7 @@ export function apply(ctx: ClientContext): void {
       onFocusTask,
       onFocusProject,
       onSelectTabRequest,
+      onClearPeek,
       openTaskPeek,
       closePeek,
       onProjectCrumb,

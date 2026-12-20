@@ -25,6 +25,10 @@ interface Injected {
   undo(id: string): Promise<unknown>
   refetch(): void
   onCreateRequest(listener: (kind: 'task' | 'project') => void): () => void
+  onFocusTask(listener: (taskId: string) => void): () => void
+  onFocusProject(listener: (projectId: string) => void): () => void
+  onSelectTabRequest(listener: (tab: string) => void): () => void
+  onClearPeek(listener: () => void): () => void
   onProjectCrumb(projectName: string | null): void
   openInboxItem(id: string): void
   openDoc(ref: string): void
@@ -530,5 +534,65 @@ describe('work client entry', () => {
     })
     expect(embeddedFn).not.toHaveBeenCalled()
     await ctx.fiber.dispose()
+  })
+
+  it('syncs Projects tabs and raw-cased task/project deep links from hashchange and popstate and disposes listeners', async () => {
+    const prevHash = window.location.hash
+    try {
+      window.location.hash = '#/projects/CAN-142'
+      const ctx = new Context()
+      const registered: { slot: Slot; component: unknown }[] = []
+      const selectPanel = vi.fn()
+      ctx.provide('layout', { selectPanel })
+      ctx.provide('slots', {
+        inject: (_name: string, callback: () => unknown) => callback(),
+        register: (slot: never, component: unknown) => { registered.push({ slot, component }); return () => {} },
+      })
+      ctx.provide('locale', { register: () => () => {}, bind: () => t, getLocale: () => ({ active: 'en' }), subscribe: () => () => {} })
+      ctx.provide('breadcrumbs', { register: () => () => {} })
+      const state = stateOf({})
+      ctx.provide('workspaceStore', {
+        getSnapshot: () => state, subscribe: () => () => {},
+        load: vi.fn(async () => {}), refetch: vi.fn(async () => {}), act: vi.fn(async () => ({ ok: true })),
+        activity: vi.fn(async () => ({ ok: true, items: [] })), undo: vi.fn(async () => ({ ok: true })),
+      })
+      await ctx.plugin({ inject, apply }).await()
+
+      const injected = registered.find(entry => entry.slot.name === 'main')?.slot.inject?.()
+      const focusedTasks: string[] = []
+      const focusedProjects: string[] = []
+      const selectedTabs: string[] = []
+      const clears: number[] = []
+      injected?.onFocusTask((id: string) => { focusedTasks.push(id) })
+      injected?.onFocusProject((id: string) => { focusedProjects.push(id) })
+      injected?.onSelectTabRequest((tab: string) => { selectedTabs.push(tab) })
+      injected?.onClearPeek(() => { clears.push(1) })
+      expect(focusedTasks).toEqual(['CAN-142'])
+
+      window.location.hash = '#/projects/project/LaunchPad'
+      window.dispatchEvent(new Event('hashchange'))
+      expect(focusedProjects).toEqual(['LaunchPad'])
+
+      window.location.hash = '#/projects/overview'
+      window.dispatchEvent(new Event('hashchange'))
+      expect(selectedTabs.at(-1)).toBe('projects')
+      expect(clears).toHaveLength(1)
+
+      window.location.hash = '#/projects/calendar'
+      window.dispatchEvent(new Event('popstate'))
+      expect(selectedTabs.at(-1)).toBe('calendar')
+
+      window.location.hash = '#/projects'
+      window.dispatchEvent(new Event('popstate'))
+      expect(selectedTabs.at(-1)).toBe('tasks')
+      expect(clears).toHaveLength(2)
+
+      await ctx.fiber.dispose()
+      window.location.hash = '#/projects/CAN-999'
+      window.dispatchEvent(new Event('hashchange'))
+      expect(focusedTasks).toEqual(['CAN-142'])
+    } finally {
+      window.location.hash = prevHash
+    }
   })
 })

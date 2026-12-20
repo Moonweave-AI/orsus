@@ -5,7 +5,8 @@
  * @module @moonweaveai/orsus-experimental-client-ui-comms/messages/ChannelPermissionsMenu
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { kit } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AllowanceEntity, PersonEntity, SessionEntity } from '../kinds.ts'
 import type { SessionPluginItem } from '../session/container.ts'
@@ -129,26 +130,55 @@ export function ChannelPermissionsMenu({
   )
   const [open, setOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined)
+  const [coords, setCoords] = useState<{ readonly top: number; readonly left: number; readonly width: number } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const push = kit.useLabToast()
+
+  const closeMenu = useCallback((restoreFocus = false): void => {
+    setOpen(false)
+    if (restoreFocus) triggerRef.current?.focus()
+  }, [])
+
+  const updatePosition = useCallback((): void => {
+    const anchor = rootRef.current
+    if (anchor === null || typeof window === 'undefined') return
+    const rect = anchor.getBoundingClientRect()
+    const width = Math.min(360, Math.max(0, window.innerWidth - 16))
+    const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+    const top = Math.max(8, Math.min(rect.bottom + 6, Math.max(8, window.innerHeight - 240)))
+    setCoords({ top, left, width })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    updatePosition()
+  }, [open, updatePosition])
 
   useEffect(() => {
     if (!open) return undefined
     const onPointerDown = (event: PointerEvent): void => {
-      if (rootRef.current !== null && event.target instanceof Node && !rootRef.current.contains(event.target)) {
-        setOpen(false)
-      }
+      if (!(event.target instanceof Node)) return
+      const insideRoot = rootRef.current !== null && rootRef.current.contains(event.target)
+      const insidePop = popRef.current !== null && popRef.current.contains(event.target)
+      if (!insideRoot && !insidePop) closeMenu(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') closeMenu(true)
     }
+    const onViewportChange = (): void => { updatePosition() }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('scroll', onViewportChange, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('scroll', onViewportChange, true)
     }
-  }, [open])
+  }, [open, closeMenu, updatePosition])
 
   const firstAgent = activeAgents[0]
   if (firstAgent === undefined) return null
@@ -187,6 +217,7 @@ export function ChannelPermissionsMenu({
   return (
     <div className={css.permWrap} ref={rootRef}>
       <button
+        ref={triggerRef}
         type="button"
         className={css.permChip}
         aria-label={t('perm.buttonAria')}
@@ -200,8 +231,13 @@ export function ChannelPermissionsMenu({
         </span>
       </button>
 
-      {open && (
-        <div className={css.permPop}>
+      {open && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popRef}
+          className={css.permPop}
+          data-popover-portal=""
+          style={coords === null ? undefined : { top: coords.top, left: coords.left, width: coords.width }}
+        >
           {activeAgents.length > 1 && (
             <div className={css.permGroupBar}>
               <div className={css.permGroupTargets} role="tablist" aria-label={t('perm.selectMember')}>
@@ -239,7 +275,7 @@ export function ChannelPermissionsMenu({
               runAction('setAutonomy', { agent: targetAgent.id, autonomy: mode })
             }}
             onOpenAgentProfile={onOpenAgentPermissions === undefined ? undefined : () => {
-              setOpen(false)
+              closeMenu(false)
               onOpenAgentPermissions(targetAgent.id)
             }}
             onRevoke={(id) => { runAction('revokeAllowance', { id }) }}
@@ -248,9 +284,10 @@ export function ChannelPermissionsMenu({
               const grant = buildGrantAllowanceInput(targetAgent.id, choice.capability, choice.scope, session)
               runAction(grant.action, grant.input)
             }}
-            onClose={() => { setOpen(false) }}
+            onClose={() => { closeMenu(true) }}
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

@@ -107,4 +107,16 @@ describe('P1-30 & P1-35: ConversationContent composer height and appearance CSS'
     expect(css).toContain('--dsw-chat-default-width: 100%;')
     expect(css).toContain(":global(body[data-message-display='compact']) .composerStack")
   })
+
+  it('wraps Session header decks and control groups without clipping at narrow widths', () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../src/client/skeleton/ConversationRoot.module.css'),
+      'utf8',
+    )
+    expect(css).toContain('@container (width < 580px)')
+    expect(css).toMatch(/\.titleRow\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(css).toMatch(/\.titleDeck\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
+    expect(css).toMatch(/\.deckTop\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
+    expect(css).toMatch(/\.deckMeta\s*\{[^}]*flex-wrap:\s*wrap;[^}]*overflow:\s*visible;/s)
+  })
 })
