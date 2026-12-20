@@ -1,13 +1,13 @@
 /** Dialogs of the organization page: New agent, Retire, Restore, and Delete permanently. */
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ConfirmDialog, Dialog, IconTrashOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, Dialog, IconTrashOutlineRegular, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { outcomeErrorText, type ModelOption, type OrgController, type Outcome } from './controller.ts'
 import type { PeopleT } from './locales.ts'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { AgentAvatarPicker, Button, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = kit
+const { AgentAvatarPicker, IconButton, InlineText, PersonPicker, SelectMenu, SettingRow, TextField } = kit
 
 const NAME_MAX = 40
 
@@ -166,7 +166,7 @@ export function NewAgentDialog({
   const required = missing ? t('newagent.required') : undefined
   return (
     <Dialog title={t('newagent.title')} description={t('newagent.desc')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('newagent.create')} disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={t('newagent.create')} disabled={busy || noModels} onClick={submit}>{t('newagent.create')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
         <AgentAvatarPicker name={name} value={avatar} onChange={setAvatar} />
@@ -177,7 +177,7 @@ export function NewAgentDialog({
           <div className={css.warnBanner} role="status">
             <span>{t('newagent.model.empty')}</span>
             {openModelSettings !== undefined && (
-              <Button size="sm" v="secondary" onClick={() => { onClose(); openModelSettings() }}>{t('newagent.model.configure')}</Button>
+              <Button size="sm" variant="secondary" onClick={() => { onClose(); openModelSettings() }}>{t('newagent.model.configure')}</Button>
             )}
           </div>
         ) : (
@@ -460,7 +460,7 @@ export function QuickDialog({ t, kind, teams, roles, people, defaultTeam, comman
   }
   return (
     <Dialog title={t(`quick.${kind}.title`)} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t(`quick.${kind}.create`)}</Button></>}>
       <div className={css.form}>
         <BigField label={t(`quick.${kind}.name`)} placeholder={t(`quick.${kind}.ph`)} value={name} onChange={setName} maxLength={NAME_MAX} error={shown ? problem : undefined} onEnter={submit} />
         {kind === 'role' && <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />}
@@ -532,14 +532,14 @@ export function InviteDialog({ t, known, commands, onClose, onDone }: InviteDial
   }
   if (issued !== undefined) {
     return (
-      <Dialog title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button v="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
+      <Dialog title={t('quick.invite.title')} description={t('quick.invite.done')} size="md" closeLabel={t('close')} onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
         <ul className={css.conseq}>{issued.map(row => <li key={row.email}>{row.email} · <code>{row.password}</code></li>)}</ul>
       </Dialog>
     )
   }
   return (
     <Dialog title={t('quick.invite.title')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" disabled={busy} onClick={submit}>{t('quick.invite.create')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.errBanner} role="alert">{submitError}</div>}
         <BigField label={t('quick.invite.email')} placeholder={t('quick.invite.ph')} value={text} onChange={setText} error={shown ? problem : undefined} onEnter={submit} />
@@ -593,7 +593,7 @@ export function RoleDialog({ t, role, teams, roles, commands, onClose, onDone }:
   }
   return (
     <Dialog title={t('role.edit')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={submit}
-      footer={<><Button v="ghost" onClick={remove} disabled={busy}>{t('role.delete')}</Button><span className={css.grow} /><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={t('role.save')} disabled={busy} onClick={submit}>{t('role.save')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={remove} disabled={busy}>{t('role.delete')}</Button><span className={css.grow} /><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={t('role.save')} disabled={busy} onClick={submit}>{t('role.save')}</Button></>}>
       <div className={css.form}>
         <TextField label={t('quick.role.name')} value={name} onChange={setName} maxLength={NAME_MAX} autoFocus error={shown ? problem : undefined} />
         <TextField label={t('quick.role.desc')} placeholder={t('quick.role.desc.ph')} value={desc} onChange={setDesc} multiline rows={2} optional />
@@ -622,7 +622,7 @@ export interface TeamsDialogProps {
 export function TeamsDialog({ t, teams, people, commands, onClose, onDone }: TeamsDialogProps): ReactNode {
   return (
     <Dialog title={t('manage.teams.title')} size="md" closeLabel={t('close')} onClose={onClose}
-      footer={<Button v="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
+      footer={<Button variant="primary" onClick={onClose}>{t('quick.invite.close')}</Button>}>
       <div className={css.form}>
         {teams.length === 0 && <p className={css.note}>{t('manage.teams.empty')}</p>}
         {teams.map((team, index) => (
@@ -791,12 +791,12 @@ export function TeamEditDialog({ t, team, teams, roles, people, commands, onClos
       onSubmit={submit}
       footer={(
         <>
-          <Button v="ghost" onClick={() => { setConfirmDelete(true) }} disabled={busy || deleteBlocked}>
+          <Button variant="ghost" onClick={() => { setConfirmDelete(true) }} disabled={busy || deleteBlocked}>
             {t('teams.delete')}
           </Button>
           <span className={css.grow} />
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="primary" kbd="⌘↵" aria-label={t('teams.save')} disabled={busy} onClick={submit}>{t('teams.save')}</Button>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" kbd="⌘↵" aria-label={t('teams.save')} disabled={busy} onClick={submit}>{t('teams.save')}</Button>
         </>
       )}
     >

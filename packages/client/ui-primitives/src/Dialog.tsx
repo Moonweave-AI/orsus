@@ -6,7 +6,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, DragEvent, KeyboardEvent, ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
-import { Button as LabButton } from './kit/Button.tsx'
+import { Button as LabButton } from './Button.tsx'
 import { Tabs } from './ds/Tabs.tsx'
 import { Modal } from './Modal.tsx'
 import css from './Dialog.module.css'
@@ -276,8 +276,8 @@ export function ConfirmDialog({
       className={css.confirm}
       footer={(
         <>
-          <LabButton v="ghost" onClick={onClose} data-autofocus>{cancelLabel}</LabButton>
-          <LabButton v={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</LabButton>
+          <LabButton variant="ghost" onClick={onClose} data-autofocus>{cancelLabel}</LabButton>
+          <LabButton variant={danger ? 'danger-solid' : 'primary'} onClick={onConfirm}>{confirmLabel}</LabButton>
         </>
       )}
     >

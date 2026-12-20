@@ -1,7 +1,7 @@
 /* oxlint-disable @stylistic/max-len -- one-line handlers keep the port diffable against the design lab page */
 /** Docs main panel: the open page or database (Everything-is-a-Page), its comments column, banners, and dialogs. */
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit, Skeleton } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconListPenOutlineRegular, IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, Toast, kit, Skeleton, Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { CommentsPanel } from './Comments.tsx'
 import type { DocsController, DocsModel, Outcome } from './controller.ts'
@@ -15,7 +15,7 @@ import type { DocsT } from './locales.ts'
 import { buildTree, flatten } from './tree.ts'
 import css from './Docs.module.css'
 
-const { Button, EmptyState, ErrorState, LabCopyContext, OverlayPanel, en: labEn, zh: labZh } = kit
+const { ErrorState, LabCopyContext, OverlayPanel, en: labEn, zh: labZh } = kit
 
 /** Services the registration injects. */
 export interface DocsInjected {
@@ -112,16 +112,16 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
     body = (
       <div className={css.state} data-doc-not-found={ui.pendingDocId}>
         <EmptyState
-          icon={IconWarningTriangleOutlineRegular}
+          icon={<IconWarningTriangleOutlineRegular size={20} />}
           title={t('error.notFound.title')}
-          desc={t('error.notFound.desc')}
-          action={<Button v="primary" onClick={() => { commands.select(first?.id ?? null) }}>{t('error.notFound.back')}</Button>}
+          body={t('error.notFound.desc')}
+          action={<Button variant="primary" onClick={() => { commands.select(first?.id ?? null) }}>{t('error.notFound.back')}</Button>}
         />
       </div>
     )
   } else if (node === undefined) {
-    body = <div className={css.state}><EmptyState icon={IconListPenOutlineRegular} title={t('empty.title')} desc={t('empty.desc')}
-      action={<Button v="primary" onClick={() => { commands.openDialog('templates') }}>{t('empty.action')}</Button>} /></div>
+    body = <div className={css.state}><EmptyState icon={<IconListPenOutlineRegular size={20} />} title={t('empty.title')} body={t('empty.desc')}
+      action={<Button variant="primary" onClick={() => { commands.openDialog('templates') }}>{t('empty.action')}</Button>} /></div>
   } else if (node.kind === 'db') {
     body = <DbPage t={t} lang={language} now={now()} commands={commands} doc={node} docs={model.docs} people={model.people} report={report} onOpenDoc={(id) => { commands.select(id) }} />
   } else if (ui.body === null || ui.body.id !== node.id || ui.body.status === 'loading') body = <PageSkeleton label={t('loading')} />
@@ -160,7 +160,7 @@ export function Docs({ t, useModel, commands, lang, now, onOpenFile, onOpenTask 
             {showBars ? <div className={css.bars}>
               {model.online ? null : <div className={css.bar} data-tone="warning" role="status"><IconWarningTriangleOutlineRegular size={14} />{t('bar.offline')}</div>}
               {ui.save === 'conflict' ? <div className={css.bar} data-tone="warning" role="alert"><IconWarningTriangleOutlineRegular size={14} /><span className={css.grow}>{t('bar.conflict')}</span>
-                <Button v="ghost" size="xs" icon={IconRefreshOutlineRegular} onClick={() => { commands.reloadBody() }}>{t('bar.reload')}</Button></div> : null}
+                <Button variant="ghost" size="xs" icon={<IconRefreshOutlineRegular size={14} />} onClick={() => { commands.reloadBody() }}>{t('bar.reload')}</Button></div> : null}
             </div> : null}
             {body}
           </div>

@@ -7,7 +7,7 @@ import type { PropsRenderSlots } from '@moonweaveai/orsus-client-ui-slots'
 import {
   IconChevronLeftOutlineRegular, IconDownloadOutlineRegular, IconPluginPinwheelOutlineRegular,
   IconRefreshOutlineRegular, IconWarningTriangleOutlineRegular, kit,
-  Tabs,
+  Tabs, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { AgentRef, CustomizeModel, PluginAccessLevel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -22,7 +22,7 @@ import {
 } from './types.ts'
 import css from './Customize.module.css'
 
-const { AgentAvatar, Badge, Button, EmptyState, I, PageFrame, SettingCard, SettingItem, Switch } = kit
+const { AgentAvatar, Badge, I, PageFrame, SettingCard, SettingItem, Switch } = kit
 
 const MESSAGES_BUNDLE_ID = '@moonweaveai/orsus-experimental-messages-profile'
 
@@ -327,11 +327,11 @@ export function PluginPage({
   const [copiedOnebot, setCopiedOnebot] = useState(false)
   const back = (
     <div className={css.backRow}>
-      <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+      <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />} onClick={onBack}>{backLabel}</Button>
     </div>
   )
   if (item === undefined) {
-    return <div className={css.main}><PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>{back}<EmptyState icon={IconPluginPinwheelOutlineRegular} title={t('pluginNotFound')} desc={t('itMayHaveBeenRemoved')} /></PageFrame></div>
+    return <div className={css.main}><PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>{back}<EmptyState icon={<IconPluginPinwheelOutlineRegular size={20} />} title={t('pluginNotFound')} body={t('itMayHaveBeenRemoved')} /></PageFrame></div>
   }
   const copy = localizedPluginCopy(item, t)
   const connector = item.kind === 'connector'
@@ -392,12 +392,12 @@ export function PluginPage({
                     : connector && item.on ? (
                       <>
                         {onTestConnector !== undefined && (
-                          <Button size="sm" v="ghost" onClick={() => { onTestConnector(item.id) }}>{t('testConnection')}</Button>
+                          <Button size="sm" variant="ghost" onClick={() => { onTestConnector(item.id) }}>{t('testConnection')}</Button>
                         )}
-                        <Button size="sm" v="secondary" onClick={() => { onEnable(item.id, false) }}>{t('disconnect')}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => { onEnable(item.id, false) }}>{t('disconnect')}</Button>
                       </>
                     ) : connector ? (
-                      <Button size="sm" v="primary" onClick={() => { onEnable(item.id, true) }}>{t('connect')}</Button>
+                      <Button size="sm" variant="primary" onClick={() => { onEnable(item.id, true) }}>{t('connect')}</Button>
                     ) : (
                       <span className={css.dswitch}>
                         <Switch label={t('enabled')} checked={item.on} onChange={(on) => { onEnable(item.id, on) }} />
@@ -405,11 +405,11 @@ export function PluginPage({
                       </span>
                     )}
                 {!core && !readOnly && item.group !== 'runtime' && (
-                  <Button size="sm" v="danger" onClick={() => { onRemove(item) }}>{connector ? t('removeAction') : t('uninstall')}</Button>
+                  <Button size="sm" variant="danger" onClick={() => { onRemove(item) }}>{connector ? t('removeAction') : t('uninstall')}</Button>
                 )}
               </>
             ) : (
-              <Button v="primary" icon={IconDownloadOutlineRegular} onClick={() => { onInstall(item.id) }}>
+              <Button variant="primary" icon={<IconDownloadOutlineRegular size={16} />} onClick={() => { onInstall(item.id) }}>
                 {connector ? t('connect') : t('install')}
               </Button>
             )}
@@ -420,7 +420,7 @@ export function PluginPage({
             <I icon={IconWarningTriangleOutlineRegular} size={14} />
             <span className={css.grow}>{item.connNote ?? t('needsSignIn')}</span>
             {onReauth !== undefined && (
-              <Button size="xs" icon={item.conn === 'error' ? IconRefreshOutlineRegular : undefined} onClick={() => { onReauth(item.id) }}>
+              <Button variant="secondary" size="xs" icon={item.conn === 'error' ? <IconRefreshOutlineRegular size={14} /> : undefined} onClick={() => { onReauth(item.id) }}>
                 {item.conn === 'error' ? t('retry') : t('reauthorize')}
               </Button>
             )}
@@ -535,7 +535,7 @@ export function PluginPage({
                     <div className={css.fieldLabel}>{t('channel.onebotEndpoint')}</div>
                     <div className={css.channelUrl}>
                       <code>{onebotUrl}</code>
-                      <Button size="xs" v="ghost" icon={Copy} aria-label={t('copy')} onClick={() => { copyText(onebotUrl, () => { setCopiedOnebot(true) }) }}>
+                      <Button size="xs" variant="ghost" icon={<Copy size={14} />} aria-label={t('copy')} onClick={() => { copyText(onebotUrl, () => { setCopiedOnebot(true) }) }}>
                         {t(copiedOnebot ? 'copied' : 'copy')}
                       </Button>
                     </div>

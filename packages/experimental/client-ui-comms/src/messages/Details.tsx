@@ -180,7 +180,7 @@ export function Details(props: DetailsProps) {
       )}
       {isGroup && (
         <section className={css.detFoot}>
-          <Button v="danger-text" size="sm" icon={IconRightUpOutlineRegular} style={{ justifyContent: 'flex-start' }} onClick={onLeave}>
+          <Button variant="danger-text" size="sm" icon={<IconRightUpOutlineRegular size={16} />} style={{ justifyContent: 'flex-start' }} onClick={onLeave}>
             {t('leaveGroup')}
           </Button>
         </section>

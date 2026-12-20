@@ -16,7 +16,7 @@ export function FilesToasts() {
       {stack.map(toast => (
         <div key={toast.id} className={k('toast')} data-v={toast.v}>
           <span className={k('toast-t')}>{toast.title}{toast.desc && <span className={k('toast-d')}>{toast.desc}</span>}</span>
-          {toast.action && <Button size="xs" v="ghost" onClick={() => { toast.onAction?.(); dismissToast(toast.id) }}>{toast.action}</Button>}
+          {toast.action && <Button size="xs" variant="ghost" onClick={() => { toast.onAction?.(); dismissToast(toast.id) }}>{toast.action}</Button>}
         </div>))}
     </div>
   )

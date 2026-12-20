@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { MessageSquare, Plus } from 'lucide-react'
 import {
   ConfirmDialog, IconEllipsisOutlineRegular, IconNetworkOutlineRegular, IconSettingsOutlineRegular,
-  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext, Toast, kit,
+  IconUserOutlineRegular, IconWarningTriangleOutlineRegular, SidePeekContext, Toast, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import { Activity } from './Activity.tsx'
@@ -24,7 +24,7 @@ import { AgentProfile, type AgentProfileTab } from './Profile.tsx'
 import type { PersonEntity, RoleEntity, TeamEntity } from './types.ts'
 import css from './Org.module.css'
 
-const { Badge, Button, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow } = kit
+const { Badge, Dropdown, IconButton, InlineText, KeyHintBar, PersonAvatar, PersonPicker, PropertyGrid, PropertyRow, SelectMenu, SettingRow } = kit
 const MessageIcon: kit.LabIcon = ({ size = 16 }) => <MessageSquare size={size} strokeWidth={1.5} aria-hidden="true" />
 
 interface SidePeekEnvWithHeaderActions {
@@ -336,10 +336,10 @@ function AgentBody({
       </PropertyGrid>
       {!retired && (
         <div className={css.actions}>
-          <Button size="sm" v="secondary" icon={IconNetworkOutlineRegular} onClick={() => { dispatchSwarm('session') }}>{t('peek.runSwarm')}</Button>
-          <Button size="sm" onClick={() => { dispatchSwarm('observatory') }}>{t('peek.swarmView')}</Button>
-          <Button size="sm" v="secondary" icon={MessageIcon} onClick={() => { openMessages?.(agent.id) }}>{t('peek.message')}</Button>
-          <Button size="sm" icon={IconSettingsOutlineRegular} onClick={() => { onOpen('profile') }}>{t('configure')}</Button>
+          <Button size="sm" variant="secondary" icon={<IconNetworkOutlineRegular size={16} />} onClick={() => { dispatchSwarm('session') }}>{t('peek.runSwarm')}</Button>
+          <Button variant="secondary" size="sm" onClick={() => { dispatchSwarm('observatory') }}>{t('peek.swarmView')}</Button>
+          <Button size="sm" variant="secondary" icon={<MessageIcon size={16} />} onClick={() => { openMessages?.(agent.id) }}>{t('peek.message')}</Button>
+          <Button variant="secondary" size="sm" icon={<IconSettingsOutlineRegular size={16} />} onClick={() => { onOpen('profile') }}>{t('configure')}</Button>
         </div>
       )}
       {waiting.length > 0 && (
@@ -358,7 +358,7 @@ function AgentBody({
         <div className={css.line}>
           <h4 className={`${css.pheading} ${css.grow}`}>{t('duties')}</h4>
           {!retired && (
-            <Button size="xs" v="ghost" onClick={() => { onOpen('profile', 'duties') }}>{t('duties.editInConfig')}</Button>
+            <Button size="xs" variant="ghost" onClick={() => { onOpen('profile', 'duties') }}>{t('duties.editInConfig')}</Button>
           )}
         </div>
         {duties.length === 0 && <p className={css.caption}>{t('duties.none')}</p>}
@@ -408,7 +408,7 @@ function HumanBody({
       </div>
       {canMessage && (
         <div className={css.actions}>
-          <Button size="sm" v="secondary" icon={MessageIcon} onClick={() => { openMessages?.(person.id) }}>{t('peek.message')}</Button>
+          <Button size="sm" variant="secondary" icon={<MessageIcon size={16} />} onClick={() => { openMessages?.(person.id) }}>{t('peek.message')}</Button>
         </div>
       )}
       <PropertyGrid>
@@ -524,7 +524,7 @@ function TeamBody({
       <section className={css.psec}>
         <div className={css.line}>
           <h4 className={`${css.pheading} ${css.grow}`}>{t('view.roles')}</h4>
-          <Button size="xs" v="ghost" onClick={() => { setAddingRole(true) }}><Plus size={12} />{t('add.role')}</Button>
+          <Button size="xs" variant="ghost" onClick={() => { setAddingRole(true) }}><Plus size={12} />{t('add.role')}</Button>
         </div>
         {teamRoles.length === 0 && <p className={css.caption}>{t('roles.none')}</p>}
         {teamRoles.map((role) => {

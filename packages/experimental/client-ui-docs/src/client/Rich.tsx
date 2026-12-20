@@ -2,13 +2,13 @@
 /** Rich inline rendering (canonical `orsus://` EntityChip, inline KaTeX `$...$`, wikilinks, mentions, formatting) and editable Markdown tables with header-row toggle. */
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { Columns3, X } from 'lucide-react'
-import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityChip, FileTypeIcon, IconLinkOutlineRegular, kit, renderTexToReact, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { parseInline, parseTable, serializeTable, tableHasHeader } from './markdown.ts'
 import { docIcon } from './tree.ts'
 import type { DocEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Button, I, PersonAvatar } = kit
+const { I, PersonAvatar } = kit
 
 /** Props of {@link RichParagraph}. */
 export interface RichParagraphProps {
@@ -419,11 +419,11 @@ export function TableBlock(props: TableBlockProps): ReactNode {
       ))}
       {onChange !== undefined && (
         <div className={css.tableFooter}>
-          {addRowLabel !== undefined && <Button v="ghost" size="xs" onClick={addRow}>{addRowLabel}</Button>}
-          {addColLabel !== undefined && <Button v="ghost" size="xs" onClick={addCol}>{addColLabel}</Button>}
+          {addRowLabel !== undefined && <Button variant="ghost" size="xs" onClick={addRow}>{addRowLabel}</Button>}
+          {addColLabel !== undefined && <Button variant="ghost" size="xs" onClick={addCol}>{addColLabel}</Button>}
           <span className={css.grow} />
           {headerRowLabel !== undefined && (
-            <Button v="ghost" size="xs" icon={Columns3} aria-pressed={hasHeader} onClick={toggleHeader}>
+            <Button variant="ghost" size="xs" icon={<Columns3 size={14} />} aria-pressed={hasHeader} onClick={toggleHeader}>
               {headerRowLabel}
             </Button>
           )}

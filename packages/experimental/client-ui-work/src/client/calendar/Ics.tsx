@@ -3,11 +3,11 @@
 
 import { useMemo, useState } from 'react'
 import { Copy, Download, TriangleAlert } from 'lucide-react'
-import { Dialog, QuietArea, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, QuietArea, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { useDo, useT, useWork, type Block } from '../projects/model.tsx'
 import css from '../projects/projects.module.css'
 
-const { Button, Segmented, SettingRow, cx } = kit
+const { Segmented, SettingRow, cx } = kit
 const DAY_MS = 86_400_000
 /** Example event shown as the paste placeholder. */
 const ICS_SAMPLE = 'BEGIN:VEVENT\nDTSTART:20261203T100000\nDTEND:20261203T110000\nSUMMARY:Planning\nEND:VEVENT'
@@ -78,13 +78,13 @@ export function IcsDialog({ onClose }: { onClose: () => void }) {
     <Dialog title={t('cal.calendarImportAndExport')} description={t('cal.icsFilesExchangeWithOther')} size="md" closeLabel={t('cal.close')} onClose={onClose}
       footer={mode === 'export' ? (
         <>
-          <Button v="ghost" icon={Copy} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('cal.copied') }) }}>{t('cal.copy')}</Button>
-          <span className={css['grow']} /><Button v="ghost" onClick={onClose}>{t('cal.close')}</Button><Button v="primary" icon={Download} onClick={download}>{t('cal.downloadIcs')}</Button>
+          <Button variant="ghost" icon={<Copy size={16} />} onClick={() => { void navigator.clipboard.writeText(text).catch(() => undefined); push({ v: 'success', title: t('cal.copied') }) }}>{t('cal.copy')}</Button>
+          <span className={css['grow']} /><Button variant="ghost" onClick={onClose}>{t('cal.close')}</Button><Button variant="primary" icon={<Download size={16} />} onClick={download}>{t('cal.downloadIcs')}</Button>
         </>
       ) : (
         <>
           <span className={cx(css['grow'], css['t-caption'], css['c3'], css['tnum'])}>{ev.length > 0 ? t('cal.readyWithProblems', { length: ok.length, p2: ev.length - ok.length }) : ''}</span>
-          <Button v="ghost" onClick={onClose}>{t('cal.cancel')}</Button><Button v="primary" disabled={ok.length === 0} onClick={importAll}>{t('cal.import', { length: ok.length })}</Button>
+          <Button variant="ghost" onClick={onClose}>{t('cal.cancel')}</Button><Button variant="primary" disabled={ok.length === 0} onClick={importAll}>{t('cal.import', { length: ok.length })}</Button>
         </>
       )}>
       <SettingRow label={t('cal.direction')} control={<Segmented variant="light" aria-label={t('cal.direction')} value={mode} onChange={setMode} items={[{ id: 'export', label: t('cal.export') }, { id: 'import', label: t('cal.import2') }]} />} />

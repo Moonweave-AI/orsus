@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { CalendarDays, Diamond, Target } from 'lucide-react'
-import { ConfirmDialog, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { ConfirmDialog, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { isActiveWorkTask } from '../model.ts'
 import { isoOf, offsetOf } from './Dialogs.tsx'
 import { G } from './icons.tsx'
@@ -292,9 +292,9 @@ export function ProjectPeek({
                 {t('projectTasksPreview')}
                 <span className={cx(css['c3'], css['tnum'])} style={{ marginLeft: 8, fontWeight: 400 }}>{activeTasks.length}</span>
               </h3>
-              <kit.Button size="xs" v="secondary" icon={G.external} onClick={() => { onViewTasks(project) }}>
+              <Button size="xs" variant="secondary" icon={<G.external size={14} />} onClick={() => { onViewTasks(project) }}>
                 {t('viewProjectTasks')}
-              </kit.Button>
+              </Button>
             </div>
 
             {previewTasks.length === 0 ? (

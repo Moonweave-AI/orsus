@@ -8,13 +8,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Shuffle, Trash2, Upload } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { EMOJI_GROUPS, ICON_COLORS, ICON_COLOR_MAP, VECTOR_ICON_KEYS, VECTOR_ICON_MAP, type IconColorKey } from './icon-catalog.ts'
 import type { DocsKey, DocsT } from './locales.ts'
 import { DOC_ICONS, parseDocIcon } from './tree.ts'
 import css from './Docs.module.css'
 
-const { Button } = kit
 
 /** Active tab inside {@link DocIconPicker}. */
 export type IconPickerTab = 'emoji' | 'icons' | 'upload'
@@ -340,7 +339,7 @@ export function DocIconPicker(props: DocIconPickerProps): ReactNode {
                   })
                 }}
               />
-              <Button v="secondary" size="sm" icon={Upload} onClick={() => { fileInputRef.current?.click() }}>
+              <Button variant="secondary" size="sm" icon={<Upload size={16} />} onClick={() => { fileInputRef.current?.click() }}>
                 {t('icon.uploadFile')}
               </Button>
               <span className={css.caption}>{t('icon.uploadHint')}</span>
@@ -354,7 +353,7 @@ export function DocIconPicker(props: DocIconPickerProps): ReactNode {
                   aria-label={t('icon.urlPlaceholder')}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyUrl() } }}
                 />
-                <Button v="primary" size="sm" onClick={applyUrl}>{t('icon.applyUrl')}</Button>
+                <Button variant="primary" size="sm" onClick={applyUrl}>{t('icon.applyUrl')}</Button>
               </div>
               {urlError && <span className={css.iconUrlErr}>{t('icon.urlInvalid')}</span>}
             </div>

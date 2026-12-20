@@ -7,7 +7,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronRight, FileText, Plus, Send } from 'lucide-react'
-import { EntityRichText, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsT } from './locales.ts'
 import { personOf } from './people.ts'
 import { docIcon } from './tree.ts'
@@ -17,7 +17,7 @@ import type {
 } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, Button, PersonAvatar, PersonPicker } = kit
+const { Badge, PersonAvatar, PersonPicker } = kit
 
 const CHART_PALETTE = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#ef4444', '#06b6d4', '#84cc16'] as const
 const STATUS_ORDER: readonly DbRowStatus[] = ['todo', 'progress', 'review', 'blocked', 'done']
@@ -116,7 +116,7 @@ export function FeedDbView(props: DbViewSharedProps): ReactNode {
               </div>
               <span className={css.grow} />
               {renderStatusBadge(row.status)}
-              <Button v="ghost" size="xs" onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}>{t('db.open')}</Button>
+              <Button variant="ghost" size="xs" onClick={(e) => { e.stopPropagation(); onOpenRowPage(row) }}>{t('db.open')}</Button>
             </div>
             <h3 className={css.dbFeedTitle}><EntityRichText text={row.title} size="sm" /></h3>
             {row.note && <p className={css.dbFeedNote}><EntityRichText text={row.note} size="sm" /></p>}
@@ -509,7 +509,7 @@ export function ChartDbView(props: ChartDbViewProps): ReactNode {
         )
       })}
       {hiddenLabels.size > 0 && (
-        <Button v="ghost" size="xs" onClick={() => { setHiddenLabels(new Set()) }}>{t('db.chart.resetSeries')}</Button>
+        <Button variant="ghost" size="xs" onClick={() => { setHiddenLabels(new Set()) }}>{t('db.chart.resetSeries')}</Button>
       )}
     </div>
   ) : null
@@ -858,7 +858,7 @@ export function FormDbView(props: FormDbViewProps): ReactNode {
         />
       </label>
       <div className={css.dbFormFoot}>
-        <Button v="primary" size="sm" icon={Send} type="submit" disabled={rowTitle.trim() === '' || submitting}>
+        <Button variant="primary" size="sm" icon={<Send size={16} />} type="submit" disabled={rowTitle.trim() === '' || submitting}>
           {t('db.form.submit')}
         </Button>
       </div>

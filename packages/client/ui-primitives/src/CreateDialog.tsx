@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { Dialog, DiscardConfirmDialog } from './Dialog.tsx'
 import type { DialogDirty, DialogSize, DialogTabs } from './Dialog.tsx'
 import { IconCloseOutlineRegular } from './icons/index.tsx'
-import { Button as LabButton } from './kit/Button.tsx'
+import { Button as LabButton } from './Button.tsx'
 import { Switch as LabSwitch } from './kit/Switch.tsx'
 import { Modal } from './Modal.tsx'
 import { QuietArea } from './QuietField.tsx'
@@ -74,8 +74,8 @@ export function CreateDialog({ heading, context, title, onTitle, titlePlaceholde
             <label className={css.more}><LabSwitch size="sm" checked={more === true} onChange={onMore} label={moreLabel} /><span>{moreLabel}</span></label>
           )}
           <span className={css.grow} />
-          <LabButton v="ghost" onClick={onClose}>{cancelLabel}</LabButton>
-          <LabButton v="primary" kbd="⌘↵" disabled={disabled === true} onClick={onCreate}>{createLabel}</LabButton>
+          <LabButton variant="ghost" onClick={onClose}>{cancelLabel}</LabButton>
+          <LabButton variant="primary" kbd="⌘↵" disabled={disabled === true} onClick={onCreate}>{createLabel}</LabButton>
         </>
       )}
     >
@@ -170,7 +170,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
               key={item.title}
               label={item.title}
               {...(item.desc === undefined ? {} : { desc: item.desc })}
-              control={<LabButton v="danger-text" size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</LabButton>}
+              control={<LabButton variant="danger-text" size="sm" className={css.dangerButton} onClick={item.onClick}>{item.label}</LabButton>}
             />
           ))}
         </section>

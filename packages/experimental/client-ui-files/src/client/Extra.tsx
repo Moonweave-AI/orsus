@@ -33,7 +33,7 @@ export function AgentReviewBar({ s, file, onReview }: { s: FsState; file: string
   }
   return (
     <div className={k('fl-note')} role="status"><AgentAvatar agentId={r.id} name={r.name} size={16} presence={false} /><span className={k('grow trunc')}>{t('changedLines', { name: r.name, lines: r.lines })}<span className={k('c3')}> · {t('allowedByWorkspacePolicy')}</span></span>
-      <Button size="xs" v="ghost" onClick={onReview}>{t('review')}</Button><Button size="xs" v="ghost" icon={Undo2} onClick={undo}>{t('undo')}</Button><IconButton icon={X} size="xs" label={t('dismiss')} onClick={() => setFsState({ review: null })} /></div>
+      <Button size="xs" variant="ghost" onClick={onReview}>{t('review')}</Button><Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={undo}>{t('undo')}</Button><IconButton icon={X} size="xs" label={t('dismiss')} onClick={() => setFsState({ review: null })} /></div>
   )
 }
 
@@ -42,7 +42,7 @@ export function ReviewDialog({ s, file, onClose }: { s: FsState; file: string; o
   const t = useT(); const f = s.fs.find(x => x.id === file); const base = (s.base[file] ?? '').split('\n'); const now = (f?.body ?? '').split('\n')
   if (!f) return null
   return (
-    <Dialog title={t('sChangeTo', { p1: s.review?.name ?? '', name: f.name })} size="lg" onClose={onClose} footer={<Button v="primary" onClick={onClose}>{t('done')}</Button>}>
+    <Dialog title={t('sChangeTo', { p1: s.review?.name ?? '', name: f.name })} size="lg" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>{t('done')}</Button>}>
       <pre className={k('fl-cmp-b')}>{now.map((l, i) => <span key={i} data-diff={!base.includes(l) || undefined}>{(base.includes(l) ? '  ' : '+ ') + (l || ' ')}</span>)}</pre>
     </Dialog>
   )
@@ -130,7 +130,7 @@ export function UploadDialog({ s, dir, onClose }: { s: FsState; dir: string | nu
   const dest = dir ? s.fs.find(f => f.id === dir)?.name ?? '' : t('theFilesRoot')
   return (
     <Dialog title={t('uploadFiles')} description={t('uploadingToUpToMb', { p1: dest })} onClose={onClose} size="md" onFiles={dropped => setFiles(p => [...p, ...dropped])}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" icon={Upload} disabled={ok.length === 0} onClick={() => { void go() }}>{t('upload', { length: ok.length })}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon={<Upload size={16} />} disabled={ok.length === 0} onClick={() => { void go() }}>{t('upload', { length: ok.length })}</Button></>}>
       <label className={k('fl-pick')}><input type="file" multiple onChange={(e) => { const picked = [...(e.target.files ?? [])]; setFiles(p => [...p, ...picked]); e.target.value = '' }} /><I icon={FileUp} size={16} />{t('chooseFilesOrDropThem')}</label>
       <div className={k('col')} role="list">{items.map(u => (
         <div key={u.file.name} role="listitem" className={k('row gap2')} style={{ minHeight: 40 }}>
@@ -234,8 +234,8 @@ export function CreateNodeDialog({
       onSubmit={() => { void submit() }}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="primary" icon={type === 'folder' ? FolderPlus : FilePlus2} disabled={busy} onClick={() => { void submit() }}>{t('create')}</Button>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" icon={type === 'folder' ? <FolderPlus size={16} /> : <FilePlus2 size={16} />} disabled={busy} onClick={() => { void submit() }}>{t('create')}</Button>
         </>
       )}
     >
@@ -283,20 +283,20 @@ export function TooLarge({ f }: { f: FNode }) {
     }
     push({ v: 'warning', title: t('downloadUnavailable') })
   }
-  return <div className={k('fl-center')}><EmptyState icon={FileUp} title={t('isTooLargeToEdit', { name: f.name })} desc={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })} action={<Button onClick={() => { void onDownload() }}>{t('download')}</Button>} /></div>
+  return <div className={k('fl-center')}><EmptyState icon={<FileUp size={20} />} title={t('isTooLargeToEdit', { name: f.name })} body={t('limitDownloadItOrLet', { p1: fmtSize(f.size), p2: fmtSize(MAX_EDIT) })} action={<Button variant="secondary" onClick={() => { void onDownload() }}>{t('download')}</Button>} /></div>
 }
 
 /** Recently deleted files and folders: restore (routine) or delete for good (sensitive: asks a person for an agent unless it has Full autonomy). */
 export function FilesTrash({ onClose }: { onClose: () => void }) {
   const t = useT(); const { push } = useToasts(); const trash = useTrash()
   return (
-    <Dialog title={t('recentlyDeleted')} description={t('filesStayHereForDays')} onClose={onClose} size="md" footer={<Button v="primary" onClick={onClose}>{t('done')}</Button>}>
-      {trash.roots.length === 0 ? <EmptyState icon={FileUp} title={t('nothingRecentlyDeleted')} desc={t('deletedFilesLandHereFirst')} /> : (
+    <Dialog title={t('recentlyDeleted')} description={t('filesStayHereForDays')} onClose={onClose} size="md" footer={<Button variant="primary" onClick={onClose}>{t('done')}</Button>}>
+      {trash.roots.length === 0 ? <EmptyState icon={<FileUp size={20} />} title={t('nothingRecentlyDeleted')} body={t('deletedFilesLandHereFirst')} /> : (
         <div className={k('col')} role="list">{trash.roots.map(f => (
           <div key={f.id} role="listitem" className={k('row gap2')} style={{ minHeight: 44 }}>
             <FIcon file={f} size={16} /><div className={k('col grow')} style={{ minWidth: 0 }}><span className={k('t-ui-reg c1 trunc')}>{f.name}</span><span className={k('t-caption c3')}>{f.kind === 'folder' ? t('itemsInside', { length: trash.inside(f.id) }) : fmtSize(f.size)}</span></div>
-            <Button size="sm" v="ghost" onClick={() => { void restoreNode(f.id).then((r) => { if (r.ok) push({ v: 'success', title: t('restored') + f.name }) }) }}>{t('restore')}</Button>
-            <Button size="sm" v="ghost" onClick={() => { void purgeNode(f.id).then((r) => { if (r.ok) push({ v: 'success', title: t('deletedForGood') + f.name }) }) }}>{t('deleteForGood')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { void restoreNode(f.id).then((r) => { if (r.ok) push({ v: 'success', title: t('restored') + f.name }) }) }}>{t('restore')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { void purgeNode(f.id).then((r) => { if (r.ok) push({ v: 'success', title: t('deletedForGood') + f.name }) }) }}>{t('deleteForGood')}</Button>
           </div>))}</div>)}
     </Dialog>
   )

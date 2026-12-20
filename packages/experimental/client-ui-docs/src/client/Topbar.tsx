@@ -5,13 +5,13 @@
  */
 import type { ReactNode } from 'react'
 import { Code2, FileText, ListTree, MessageSquare, MoreHorizontal, Share2 } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { DocsController, DocsModel } from './controller.ts'
 import type { DocsT } from './locales.ts'
 import css from './Docs.module.css'
 
-const { Button, IconButton, Menu, fullWidthEntry, usePageFullWidth } = kit
+const { IconButton, Menu, fullWidthEntry, usePageFullWidth } = kit
 
 /** Main-panel id of the Docs page. */
 export const DOCS_PANEL = 'docs'
@@ -73,13 +73,13 @@ export function DocsTopbar(props: DocsTopbarProps): ReactNode {
     <div className={css.topslot}>
       {!isPage ? null : <span className={css.caption} aria-live="polite">{t(save === 'saving' ? 'saving' : save === 'conflict' ? 'conflict.short' : 'saved')}</span>}
       {!isPage ? null : (
-        <Button className={css.modeToggle} v="ghost" size="sm" icon={sourceMode ? FileText : Code2} onClick={() => { commands.toggleSourceMode() }}>
+        <Button className={css.modeToggle} variant="ghost" size="sm" icon={sourceMode ? <FileText size={16} /> : <Code2 size={16} />} onClick={() => { commands.toggleSourceMode() }}>
           {t(sourceMode ? 'mode.blocks' : 'mode.source')}
         </Button>
       )}
       {!isPage ? null : <IconButton icon={ListTree} label={t('outline.title')} pressed={outlineOpen} onClick={() => { commands.toggleOutline() }} />}
       {!isPage ? null : <IconButton icon={MessageSquare} label={t('comments.title')} pressed={model.ui.commentsOpen} onClick={() => { commands.toggleComments() }} />}
-      <Button v="secondary" size="sm" icon={Share2} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
+      <Button variant="secondary" size="sm" icon={<Share2 size={16} />} onClick={() => { commands.openDialog('share') }}>{t('share')}</Button>
       <Menu align="end" label={t('menu.label')}
         trigger={p => <IconButton ref={p.ref} icon={MoreHorizontal} label={t('menu.more')} aria-expanded={p.open} onClick={p.onClick} />}
         items={menuItems} />

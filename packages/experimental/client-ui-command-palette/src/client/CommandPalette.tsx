@@ -16,7 +16,7 @@ import {
   IconSearchOutlineRegular,
   IconSlidersTwoOutlineRegular,
   IconEnhanceOutlineRegular,
-  EmptyState, Modal, MenuSurface, Toast, kit,
+  EmptyState, Modal, MenuSurface, Toast, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InjectFace, PropsLocale } from '@moonweaveai/orsus-client-ui-slots'
 import { parseQuery } from './filter.ts'
@@ -198,7 +198,7 @@ export function CommandPalette({
                       title={state.searching ? t('searching') : t('empty.title')}
                       body={state.searching ? undefined : t('empty.description')}
                       action={!state.searching && (state.query !== '' || state.filter !== 'all')
-                        ? <kit.Button size="xs" v="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</kit.Button>
+                        ? <Button size="xs" variant="secondary" onClick={() => { setFilter('all', ''); input.current?.focus() }}>{t('aria.clear')}</Button>
                         : undefined}
                     />
                   </div>

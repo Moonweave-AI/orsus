@@ -1,6 +1,6 @@
 /** Quick capture: one line that files a task, with the project, assignee, and due pickers that appear on focus. */
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { IconPlusOutlineRegular, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { IconPlusOutlineRegular, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { CAPTURE_TITLE_MAX, type CaptureInput, type HomeFields } from './entity.ts'
 import { DUE_CHOICES, dueInstant, type DueChoice, type HomeTranslate } from './model.ts'
 import css from './Home.module.css'
@@ -140,7 +140,7 @@ export function Capture({ t, viewer, choices, openTitles, now, onCapture, onCrea
           aria-invalid={problem !== null}
           onChange={(event) => { setText(event.target.value); setProblem(null); setAcknowledged(false) }} />
         {near && <span className={`${css.caption} ${css.tnum}`} style={{ color: text.length > CAPTURE_TITLE_MAX ? 'var(--dsw-danger-fg)' : 'var(--dsw-text-3)' }}>{text.length}/{CAPTURE_TITLE_MAX}</span>}
-        <kit.Button v="secondary" size="md" type="submit" kbd="↵">{duplicate !== undefined && !acknowledged ? t('capture.check') : t('capture.submit')}</kit.Button>
+        <Button variant="secondary" size="md" type="submit" kbd="↵">{duplicate !== undefined && !acknowledged ? t('capture.check') : t('capture.submit')}</Button>
       </div>
       {problem !== null && <p className={`${css.caption} ${css.err}`} role="alert">{problem === 'empty' ? t('capture.empty') : t('capture.long', { max: CAPTURE_TITLE_MAX })}</p>}
       {duplicate !== undefined && <p className={`${css.caption} ${css.dup}`} role="status">{t(acknowledged ? 'capture.duplicateAck' : 'capture.duplicate', { title: duplicate.title })}</p>}

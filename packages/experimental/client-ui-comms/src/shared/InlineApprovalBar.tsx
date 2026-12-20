@@ -6,7 +6,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ApprovalCardView, approvalCardOf, type ApprovalCard } from '@moonweaveai/orsus-client-ui-approval/client'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import type { InboxEntity } from '../kinds.ts'
 import css from '../messages/ChannelApprovalBar.module.css'
@@ -287,28 +287,28 @@ export function InlineApprovalBar({
         </div>
       )}
       <div className={css.actions}>
-        <kit.Button size="xs" v="primary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('once') }}>
+        <Button size="xs" variant="primary" disabled={isBusy} onClick={() => { void allow('once') }}>
           {labels.allowOnce}
-        </kit.Button>
+        </Button>
         {allowMultiUse && (
-          <kit.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('session') }}>
+          <Button size="xs" variant="secondary" disabled={isBusy} onClick={() => { void allow('session') }}>
             {labels.allowSession}
-          </kit.Button>
+          </Button>
         )}
         {!freshApproval && (
-          <kit.Button size="xs" v="secondary" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void allow('always') }}>
+          <Button size="xs" variant="secondary" disabled={isBusy} onClick={() => { void allow('always') }}>
             {labels.allowAlways}
-          </kit.Button>
+          </Button>
         )}
         {cards !== undefined && card?.takeover === true && takeover !== undefined && !expanded && (
-          <kit.Button size="xs" v="secondary" onClick={() => { takeover(current) }}>
+          <Button size="xs" variant="secondary" onClick={() => { takeover(current) }}>
             {cards.t('card.takeover')}
-          </kit.Button>
+          </Button>
         )}
         <span className={css.spacer} />
-        <kit.Button size="xs" v="ghost" {...(isBusy ? { s: 'disabled' as const } : {})} onClick={() => { void deny() }}>
+        <Button size="xs" variant="ghost" disabled={isBusy} onClick={() => { void deny() }}>
           {labels.reject}
-        </kit.Button>
+        </Button>
       </div>
       {failed && <p className={css.error} role="alert">{labels.failed}</p>}
     </section>

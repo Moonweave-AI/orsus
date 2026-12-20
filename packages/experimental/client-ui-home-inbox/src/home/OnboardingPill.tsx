@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import {
   BrandMark, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCloseOutlineRegular,
-  IconEnhanceOutlineRegular, IconNewChatOutlineRegular, kit,
+  IconEnhanceOutlineRegular, IconNewChatOutlineRegular, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
@@ -74,9 +74,9 @@ export function OnboardingPill({ t, useView, run, open, wide, onOpenTour }: Onbo
             {left === 0 && <p className={css.doneText}>{t('onboarding.done')}</p>}
             {onOpenTour !== undefined && (
               <div className={css.tourAction}>
-                <kit.Button v="secondary" size="xs" icon={IconEnhanceOutlineRegular} onClick={onOpenTour}>
+                <Button variant="secondary" size="xs" icon={<IconEnhanceOutlineRegular size={14} />} onClick={onOpenTour}>
                   {t('tour.startButton')}
-                </kit.Button>
+                </Button>
               </div>
             )}
           </div>

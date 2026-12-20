@@ -224,7 +224,7 @@ export function Files() {
         <div className={k('fl-bars')}>
           {s.role === 'viewer' && <div className={k('dx-bar')} role="status"><span className={k('grow')}>{t('youAreAViewerIn')}</span></div>}
           {fileApprovals.map(a => <ApprovalBanner key={a.id} actor={{ name: a.actorName, avatar: <AgentAvatar agentId={a.agent} name={a.actorName} size={18} presence={false} /> }} text={a.title} itemId={a.id} />)}
-          {notices.map(n => <div key={n.id} className={k('dx-bar')} role="status"><span className={k('grow trunc')}>{reasonText(n.text)}</span>{n.target && fsAll.some(f => f.id === n.target && f.trashed) && <Button size="xs" v="ghost" onClick={() => { void restoreNode(n.target!).then(() => dismissNotice(n.id)) }}>{t('restoreFile')}</Button>}<Button size="xs" v="ghost" onClick={() => { void dismissNotice(n.id) }}>{t('dismiss2')}</Button></div>)}
+          {notices.map(n => <div key={n.id} className={k('dx-bar')} role="status"><span className={k('grow trunc')}>{reasonText(n.text)}</span>{n.target && fsAll.some(f => f.id === n.target && f.trashed) && <Button size="xs" variant="ghost" onClick={() => { void restoreNode(n.target!).then(() => dismissNotice(n.id)) }}>{t('restoreFile')}</Button>}<Button size="xs" variant="ghost" onClick={() => { void dismissNotice(n.id) }}>{t('dismiss2')}</Button></div>)}
         </div>)}
       <div className={k('fl-wb')} ref={wbRef}>
         {groups.length === 0
@@ -232,10 +232,10 @@ export function Files() {
             ? (
               <div className={k('fl-center')}>
                 <EmptyState
-                  icon={FolderOpen}
+                  icon={<FolderOpen size={20} />}
                   title={t('file.no-directory')}
-                  desc={t('noLinkedFolderDesc')}
-                  action={canMountFolder ? <Button v="primary" icon={FolderOpen} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button> : undefined}
+                  body={t('noLinkedFolderDesc')}
+                  action={canMountFolder ? <Button variant="primary" icon={<FolderOpen size={16} />} onClick={() => { void mountFolder() }}>{t('linkLocalFolder')}</Button> : undefined}
                 />
               </div>
             )
@@ -288,10 +288,10 @@ export function Files() {
       {quick && <QuickOpen s={s} recent={wb.recent} onClose={() => setQuick(false)} onPick={(id, pin) => { setQuick(false); b.openFile(id, pin) }} />}
       {closing && (
         <Dialog title={closeFiles.length === 1 ? t('saveChangesTo', { name: s.fs.find(f => f.id === closeFiles[0])?.name ?? '' }) : t('filesHaveUnsavedChanges', { length: closeFiles.length })} description={t('ifYouDonTSave')} size="sm" onClose={closeDlg} onSubmit={() => doClose('save')}
-          footer={<><Button v="danger-text" onClick={() => doClose('discard')}>{t('donTSave')}</Button><span className={k('grow')} /><Button v="ghost" onClick={closeDlg}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" onClick={() => doClose('save')}>{t('save')}</Button></>}>{null}</Dialog>)}
+          footer={<><Button variant="danger-text" onClick={() => doClose('discard')}>{t('donTSave')}</Button><span className={k('grow')} /><Button variant="ghost" onClick={closeDlg}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" onClick={() => doClose('save')}>{t('save')}</Button></>}>{null}</Dialog>)}
       {cmp && (
         <Dialog title={t('compare', { name: cmp.name })} size="lg" onClose={() => setCompare(null)}
-          footer={<><Button v="ghost" onClick={() => setCompare(null)}>{t('close')}</Button><Button onClick={() => { keepMine(cmp.id); setCompare(null) }}>{t('keepMine')}</Button><Button v="primary" onClick={() => { reloadFromDisk(cmp.id); setCompare(null) }}>{t('reload')}</Button></>}>
+          footer={<><Button variant="ghost" onClick={() => setCompare(null)}>{t('close')}</Button><Button variant="secondary" onClick={() => { keepMine(cmp.id); setCompare(null) }}>{t('keepMine')}</Button><Button variant="primary" onClick={() => { reloadFromDisk(cmp.id); setCompare(null) }}>{t('reload')}</Button></>}>
           <div className={k('fl-cmp')}>
             {[[t('yoursUnsaved'), mine, theirs], [t('onDisk'), theirs, mine]].map(([title, a, o]) => (
               <div key={title as string}><div className={k('t-caption c3 fl-cmp-h')}>{title as string}</div><pre className={k('fl-cmp-b')}>{(a as string[]).map((l, i) => <span key={i} data-diff={l !== (o as string[])[i] || undefined}>{l || ' '}</span>)}</pre></div>))}

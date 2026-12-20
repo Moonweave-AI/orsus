@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpFromLine, ArrowUpRight, AtSign, Check, FileText, Image as ImageIcon, Link2, Paperclip, Pencil, Play, Plus, RotateCcw, Send, ShieldAlert, Square, Trash2, TriangleAlert, Undo2 } from 'lucide-react'
-import { EntityRichText, MenuSurface, QuietField, kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { EntityRichText, MenuSurface, QuietField, kit, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { StoreResult } from '@moonweaveai/orsus-experimental-client-workspace-store/client'
 import type { ActivityEntry, EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -267,7 +267,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           <div className={cx(css['col'], css['grow'])} style={{ minWidth: 0 }}>
             <span className={cx(css['t-ui'], css['c1'], css['trunc'])}>{t('openSession')}</span>
           </div>
-          <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
+          <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
         </div>
       </section>
     )
@@ -298,11 +298,11 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           {agent?.model !== undefined && <kit.Badge v="outline">{agent.model}</kit.Badge>}
         </div>
         <div className={css['pj-run-f']}>
-          <kit.Button size="sm" v="primary" icon={Check} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</kit.Button>
-          <kit.Button size="sm" v="secondary" icon={RotateCcw} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</kit.Button>
-          <kit.Button size="sm" v="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</kit.Button>
+          <Button size="sm" variant="primary" icon={<Check size={16} />} onClick={() => { onPatch?.({ status: 'done' }); push({ v: 'success', title: t('acceptedTask', { p1: task.id }) }) }}>{t('accept')}</Button>
+          <Button size="sm" variant="secondary" icon={<RotateCcw size={16} />} onClick={() => { onPatch?.({ status: 'progress' }); start() }}>{t('requestRework')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { onPatch?.({ status: 'review' }) }}>{t('reopenReview')}</Button>
           {canOpenSession && (
-            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
+            <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
           )}
         </div>
       </section>
@@ -321,7 +321,7 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
         </div>
         {canOpenSession && (
           <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
-            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
+            <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
           </div>
         )}
       </section>
@@ -362,19 +362,19 @@ export function TaskRunCard({ task, onPatch, openDoc }: {
           )}
           <div className={css['pj-run-f']}>
             {canStartNewRun && (
-              <kit.Button size="sm" v="secondary" icon={Play} kbd="⌘↵" onClick={start}>{t('startRun')}</kit.Button>
+              <Button size="sm" variant="secondary" icon={<Play size={16} />} kbd="⌘↵" onClick={start}>{t('startRun')}</Button>
             )}
             {canOpenSession && (
-              <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
+              <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
             )}
-            {editable.length > 0 && <kit.Button size="sm" v="ghost" onClick={narrow}>{t('narrowAccess')}</kit.Button>}
+            {editable.length > 0 && <Button size="sm" variant="ghost" onClick={narrow}>{t('narrowAccess')}</Button>}
           </div>
         </>
       ) : (
         <div className={css['pj-run-f']} style={{ paddingTop: 8 }}>
-          <kit.Button size="sm" v="secondary" icon={Square} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</kit.Button>
+          <Button size="sm" variant="secondary" icon={<Square size={16} />} onClick={() => { void d.act(() => actions.stopRun({ id: active.id }), { ok: t('runStoppedToast') }) }}>{t('stop')}</Button>
           {canOpenSession && (
-            <kit.Button size="sm" v="ghost" icon={ArrowUpRight} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</kit.Button>
+            <Button size="sm" variant="ghost" icon={<ArrowUpRight size={16} />} onClick={() => { openSession({ createIfMissing: false }) }}>{t('openSession')}</Button>
           )}
         </div>
       )}
@@ -431,8 +431,8 @@ export function ChangeNotice({ task, seen, onSeen }: { task: Task; seen: number;
         <EntityRichText text={t('changeNoticeText', { who, what: entryText(t, entry) })} includeShorthand={false} />
       </span>
       <span className={css['grow']} />
-      {entry.undoable && <kit.Button size="xs" v="ghost" icon={Undo2} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</kit.Button>}
-      <kit.Button size="xs" v="ghost" onClick={acknowledge}>{t('dismiss')}</kit.Button>
+      {entry.undoable && <Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { void work.undo(entry.id); acknowledge() }}>{t('undoChange')}</Button>}
+      <Button size="xs" variant="ghost" onClick={acknowledge}>{t('dismiss')}</Button>
     </div>
   )
 }
@@ -663,7 +663,7 @@ export function TaskAttachments({ task }: { task: Task }) {
           <span style={{ flex: 1, display: 'flex' }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addLink() } else if (e.key === 'Escape') { e.stopPropagation(); setLinkDraft(null); setErr('') } }}>
             <QuietField autoFocus size="sm" value={linkDraft} label={t('link')} placeholder={t('linkPlaceholder')} onChange={(v) => { setLinkDraft(v); setErr('') }} />
           </span>
-          <kit.Button size="xs" v="secondary" onClick={addLink}>{t('add')}</kit.Button>
+          <Button size="xs" variant="secondary" onClick={addLink}>{t('add')}</Button>
         </div>
       )}
       {err !== '' && <p className={cx(css['t-caption'], css['pj-perr'])} role="alert"><TriangleAlert size={12} />{err}</p>}

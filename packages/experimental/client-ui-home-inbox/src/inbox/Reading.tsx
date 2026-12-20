@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   EntityRichText, kit, IconBranchOutlineRegular, IconChecklistOutlineRegular, IconInfoOutlineRegular, IconMessagesOutlineRegular,
   IconQuestionOutlineRegular, IconShieldOutlineRegular, IconWarningTriangleOutlineRegular, IconCloseOutlineRegular,
-  IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
+  IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
 import type { ApprovalCards } from './approval-cards.ts'
@@ -127,16 +127,16 @@ export function Reading({
         <kit.IconButton icon={IconCloseOutlineRegular} label={t('closeReadingPane')} size="xs" onClick={onClose} />
       </div>
       <div className={css.metaRow}>
-        <kit.Button size="xs" v="ghost" onClick={() => { void run(onRead(item.id, item.unread), false) }}>
+        <Button size="xs" variant="ghost" onClick={() => { void run(onRead(item.id, item.unread), false) }}>
           {item.unread ? t('markRead') : t('markUnread')}
-        </kit.Button>
+        </Button>
         {open && !snoozed && (
           <SnoozeMenu now={now} label={t('snooze')} t={t} onSnooze={(until) => { void run(onSnooze(item.id, until), true) }} />
         )}
         {snoozed && open && (
           <>
             <SnoozeMenu now={now} label={t('reschedule')} t={t} onSnooze={(until) => { void run(onSnooze(item.id, until), false) }} />
-            <kit.Button size="xs" v="ghost" onClick={() => { void run(onSnooze(item.id, null), false) }}>{t('wakeNow')}</kit.Button>
+            <Button size="xs" variant="ghost" onClick={() => { void run(onSnooze(item.id, null), false) }}>{t('wakeNow')}</Button>
           </>
         )}
       </div>
@@ -167,15 +167,15 @@ export function Reading({
         </div>
       )}
       {open && item.kind === 'failure' && answerRow(
-        <kit.Button {...(busy ? { s: 'disabled' as const } : {})} onClick={() => { void run(onDismiss(item.id), true) }}>{t('dismiss')}</kit.Button>,
+        <Button variant="secondary" disabled={busy} onClick={() => { void run(onDismiss(item.id), true) }}>{t('dismiss')}</Button>,
       )}
       {ack && item.dismissed && item.completion !== undefined && answerRow(
-        <kit.Button {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={() => { void run(onRestore(item.id, item.completion), true) }}>{t('restore')}</kit.Button>,
+        <Button variant="secondary" disabled={busy}
+          onClick={() => { void run(onRestore(item.id, item.completion), true) }}>{t('restore')}</Button>,
       )}
       {open && ack && !item.dismissed && answerRow(
-        <kit.Button v="primary" icon={IconCheckOutlineRegular} kbd="E" {...(busy ? { s: 'disabled' as const } : {})}
-          onClick={() => { void run(onDismiss(item.id), true) }}>{t('markDone')}</kit.Button>,
+        <Button variant="primary" icon={<IconCheckOutlineRegular size={16} />} kbd="E" disabled={busy}
+          onClick={() => { void run(onDismiss(item.id), true) }}>{t('markDone')}</Button>,
       )}
       {!open && !(ack && item.dismissed && item.completion !== undefined) && item.status !== 'withdrawn' && (
         <div className={css.outcome} data-tone={item.status === 'denied' ? 'no' : undefined}>

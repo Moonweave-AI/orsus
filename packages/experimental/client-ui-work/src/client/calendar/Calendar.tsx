@@ -3,7 +3,7 @@
 
 import { useMemo, useRef, useState } from 'react'
 import { CalendarClock, CalendarRange, ChevronDown, Diamond, History, ListChecks, ListFilter, MoreHorizontal, Plus, RefreshCw, TriangleAlert } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import { ActivityDialog, ApprovalBanners } from '../projects/Activity.tsx'
 import { CalendarView, type CalMode } from '../projects/CalendarView.tsx'
 import { CancelTaskDialog, MilestonesDialog } from '../projects/Dialogs.tsx'
@@ -15,7 +15,7 @@ import { actions, useDo, useL, useName, usePersonOf, useT, useWork, type Id, typ
 import css from '../projects/projects.module.css'
 import { IcsDialog } from './Ics.tsx'
 
-const { Button, EmptyState, IconButton, Menu, Popover, Switch, cx } = kit
+const { IconButton, Menu, Popover, Switch, cx } = kit
 type Layer = 'due' | 'milestone' | 'own' | 'run'
 const LAYERS: readonly Layer[] = ['due', 'milestone', 'own', 'run']
 
@@ -73,7 +73,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
                 {work.people.map(p => <label key={p.id} className={css['pj-fcheck']}><input type="checkbox" checked={who.has(p.id)} onChange={() => { toggle(who, setWho, p.id) }} /><Who id={p.id} size={16} />{nm(p)}</label>)}
                 <span className={cx(css['t-caption-m'], css['c3'])} style={{ paddingTop: 6 }}>{t('cal.layers')}</span>
                 {LAYERS.map(k => <label key={k} className={css['pj-fcheck']}><Switch checked={layers.has(k)} onChange={() => { flip(k) }} label={layerL[k]} />{layerL[k]}</label>)}
-                {n > 0 && <Button v="ghost" size="xs" onClick={clear}>{t('cal.clear')}</Button>}
+                {n > 0 && <Button variant="ghost" size="xs" onClick={clear}>{t('cal.clear')}</Button>}
               </div>
             </Popover>
             <Menu align="end" label={t('cal.more2')} trigger={({ ref, onClick }) => <IconButton ref={ref} icon={MoreHorizontal} size="md" label={t('cal.more2')} onClick={onClick} />}
@@ -82,7 +82,7 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
                 { id: 'activity', label: t('activityMenu'), icon: History, onSelect: () => { setMore('activity') } },
               ]} />
             <button type="button" className={css['pj-plain']} onClick={() => { work.openProjects?.() }}>{t('cal.openInProjects')}</button>
-            <Menu align="end" width={240} trigger={({ ref, onClick }) => <Button ref={ref} v="secondary" size="sm" icon={Plus} onClick={onClick}>{t('cal.new')}<ChevronDown size={12} /></Button>}
+            <Menu align="end" width={240} trigger={({ ref, onClick }) => <Button ref={ref} variant="secondary" size="sm" icon={<Plus size={16} />} onClick={onClick}>{t('cal.new')}<ChevronDown size={12} /></Button>}
               items={[
                 { id: 'block', label: t('cal.timeBlock'), icon: CalendarClock, onSelect: () => { newDialog(false) } },
                 { id: 'run', label: t('cal.scheduleAnAgentRun'), icon: CalendarClock, onSelect: () => { newDialog(true) } },
@@ -96,9 +96,9 @@ export function CalendarPage({ state, onRetry, openDoc }: { state: 'loading' | '
                 {Array.from({ length: 6 }, (_, i) => <div key={i} className={cx(css['row'], css['gap3'])} style={{ height: 52 }}><div className={css['sk']} style={{ width: 56, height: 12 }} /><div className={css['sk']} style={{ width: `${30 + ((i * 23) % 50)}%`, height: 32, borderRadius: 8 }} /></div>)}
               </div>
             ) : state === 'error' ? (
-              <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('cal.theCalendarDidNotLoad')}<span className={css['grow']} /><Button size="xs" v="ghost" icon={RefreshCw} onClick={onRetry}>{t('cal.retry')}</Button></div></div>
+              <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('cal.theCalendarDidNotLoad')}<span className={css['grow']} /><Button size="xs" variant="ghost" icon={<RefreshCw size={14} />} onClick={onRetry}>{t('cal.retry')}</Button></div></div>
             ) : emptyAll && newBlock === 0 ? (
-              <EmptyState icon={CalendarClock} title={t('cal.nothingOnTheCalendar')} desc={t('cal.tasksWithDueDatesAnd')} />
+              <EmptyState icon={<CalendarClock size={20} />} title={t('cal.nothingOnTheCalendar')} body={t('cal.tasksWithDueDatesAnd')} />
             ) : (
               <CalendarView key={`${newBlock}`} tasks={visible} ops={ops} peekId={peekId} mode={mode} setMode={setMode} showTray={peekId === null}
                 {...(newBlock === 0 ? {} : { initialDialog: newBlock > 0 ? 'new' as const : 'run' as const })}

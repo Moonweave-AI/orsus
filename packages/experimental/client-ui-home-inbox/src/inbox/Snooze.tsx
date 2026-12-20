@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, kit, IconAlarmClockOutlineRegular } from '@moonweaveai/orsus-client-ui-primitives'
+import { Dialog, kit, IconAlarmClockOutlineRegular, Button } from '@moonweaveai/orsus-client-ui-primitives'
 import { snoozePresets, type InboxTranslate } from './model.ts'
 import css from './Inbox.module.css'
 
@@ -70,8 +70,8 @@ export function SnoozeMenu({ now, label, t, onSnooze }: SnoozeMenuProps) {
         <Dialog size="sm" title={t('pickDateAndTime')} closeLabel={t('close')} onClose={() => { setCustom(false) }}
           footer={(
             <>
-              <kit.Button size="sm" v="ghost" onClick={() => { setCustom(false) }}>{t('cancel')}</kit.Button>
-              <kit.Button size="sm" v="primary" onClick={apply}>{t('snooze')}</kit.Button>
+              <Button size="sm" variant="ghost" onClick={() => { setCustom(false) }}>{t('cancel')}</Button>
+              <Button size="sm" variant="primary" onClick={apply}>{t('snooze')}</Button>
             </>
           )}>
           <form className={css.snoozeCustom} onSubmit={(event) => { event.preventDefault(); apply() }}>

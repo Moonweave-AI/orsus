@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Copy } from 'lucide-react'
 import {
-  IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit,
+  IconChevronLeftOutlineRegular, IconEditOutlineRegular, IconSparkleRegular, IconTrashOutlineRegular, kit, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { CustomizeModel } from './controller.ts'
 import { DetailMetaAside } from './DetailMetaAside.tsx'
@@ -12,7 +12,7 @@ import { SquircleGlyph } from './SquircleGlyph.tsx'
 import type { SkillEntity } from './types.ts'
 import css from './Customize.module.css'
 
-const { Badge, Button, EmptyState, PageFrame, PersonAvatar, Switch } = kit
+const { Badge, PageFrame, PersonAvatar, Switch } = kit
 
 const scopeLabel = (t: CustomizeT, scope: SkillEntity['scope']): string =>
   scope === 'space' ? t('space') : scope === 'personal' ? t('personal') : t('fromPlugin')
@@ -42,7 +42,7 @@ export function SkillDetailPage({
   const [copiedBody, setCopiedBody] = useState(false)
   const back = (
     <div className={css.backRow}>
-      <Button v="ghost" size="sm" icon={IconChevronLeftOutlineRegular} onClick={onBack}>{backLabel}</Button>
+      <Button variant="ghost" size="sm" icon={<IconChevronLeftOutlineRegular size={16} />} onClick={onBack}>{backLabel}</Button>
     </div>
   )
   if (skill === undefined) {
@@ -50,7 +50,7 @@ export function SkillDetailPage({
       <div className={css.main}>
         <PageFrame width="wide" className={css.in} style={{ boxSizing: 'border-box' }}>
           {back}
-          <EmptyState icon={IconSparkleRegular} title={t('noSkillsYet')} desc={t('itMayHaveBeenRemoved')} />
+          <EmptyState icon={<IconSparkleRegular size={20} />} title={t('noSkillsYet')} body={t('itMayHaveBeenRemoved')} />
         </PageFrame>
       </div>
     )
@@ -102,9 +102,9 @@ export function SkillDetailPage({
               <Switch label={t('enable', { name: displayName })} checked={skill.on} onChange={(on) => { onToggle(skill.id, on) }} />
               <span>{skill.on ? t('enabled') : t('disabled')}</span>
             </span>
-            <Button size="sm" icon={IconEditOutlineRegular} onClick={() => { onEdit(skill) }} disabled={readonly}>{t('edit')}</Button>
+            <Button variant="secondary" size="sm" icon={<IconEditOutlineRegular size={16} />} onClick={() => { onEdit(skill) }} disabled={readonly}>{t('edit')}</Button>
             {!readonly && (
-              <Button size="sm" v="danger" icon={IconTrashOutlineRegular} onClick={() => { onDelete(skill) }}>{t('delete')}</Button>
+              <Button size="sm" variant="danger" icon={<IconTrashOutlineRegular size={16} />} onClick={() => { onDelete(skill) }}>{t('delete')}</Button>
             )}
           </div>
         </div>
@@ -116,7 +116,7 @@ export function SkillDetailPage({
             <section aria-label={t('skillFileLabel')}>
               <div className={css.sectionHead}>
                 <span className={css.sectionLabel}>{t('skillFileLabel')}</span>
-                <Button size="xs" v="ghost" icon={copiedBody ? Check : Copy} onClick={copyBody}>
+                <Button size="xs" variant="ghost" icon={copiedBody ? <Check size={14} /> : <Copy size={14} />} onClick={copyBody}>
                   {t(copiedBody ? 'copied' : 'copy')}
                 </Button>
               </div>

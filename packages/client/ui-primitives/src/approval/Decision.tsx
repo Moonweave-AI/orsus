@@ -1,5 +1,5 @@
 /* oxlint-disable @stylistic/max-len, typescript/no-non-null-assertion -- ported from the design lab with its one-line handlers so the port stays diffable against the lab */
-import { Button } from '../kit/Button.tsx'
+import { Button } from '../Button.tsx'
 import { Avatar } from '../ds/Avatar.tsx'
 import { I } from '../kit/Icon.tsx'
 import { cx } from '../kit/cx.ts'
@@ -27,7 +27,7 @@ export function DecisionCard({ items, onResolve, onUndo, title }: { items: Decis
     <div className={css.dec} tabIndex={0} onKeyDown={key} aria-label={t('decisions')}>
       <div className={css.decH}><I icon={ShieldAlert} />{title ? title(pending.length) : pending.length ? t('needYourInput', { length: pending.length }) : t('allCaughtUp')}<span className={css.grow} /><span className={cx(css.tCaption, css.c3)}>{t('kbdNav')}</span></div>
       {items.map(r => done[r.id] ? (
-        <div key={r.id} className={cx(css.decRow, css.decFold)}><Check size={14} style={{ color: 'var(--dsw-success-fg)' }} /><span className={cx(css.tUiReg, css.c3, css.grow, css.trunc)}>{r.question} · {done[r.id]}</span><Button size="xs" v="ghost" icon={Undo2} onClick={() => { setDone(({ [r.id]: _x, ...rest }) => rest); onUndo?.(r.id) }}>{t('undo')}</Button></div>
+        <div key={r.id} className={cx(css.decRow, css.decFold)}><Check size={14} style={{ color: 'var(--dsw-success-fg)' }} /><span className={cx(css.tUiReg, css.c3, css.grow, css.trunc)}>{r.question} · {done[r.id]}</span><Button size="xs" variant="ghost" icon={<Undo2 size={14} />} onClick={() => { setDone(({ [r.id]: _x, ...rest }) => rest); onUndo?.(r.id) }}>{t('undo')}</Button></div>
       ) : (
         <div key={r.id} className={css.decRow} data-active={act?.id === r.id}>
           <div className={cx(css.row, css.gap2)}><Avatar kind="agent" name={r.agent} size={20} /><span className={cx(css.tCaption, css.c3)}>{r.agent}</span></div>

@@ -260,11 +260,11 @@ export function FilesDialogs() {
     <ConfirmDialog title={t('alreadyExistsThere', { name: n.name })} confirmLabel={t('replace')} onClose={() => setClash(undefined)}
       onConfirm={() => { const dup = s.fs.find(f => f.parent === clash && f.name.toLowerCase() === n.name.toLowerCase() && f.id !== n.id); void (async () => { if (dup) await deleteNode(dup.id); const r = await moveNode(n.id, clash ?? null); close(); if (r.ok) push({ v: 'success', title: t('replaced'), action: t('undo'), onAction: undoDelete }) })() }}>
       {t('replacingDeletesTheOneAt')}
-      <div className={k('row')} style={{ marginTop: 8 }}><Button v="ghost" size="sm" onClick={keepBoth}>{t('keepBoth')}</Button></div>
+      <div className={k('row')} style={{ marginTop: 8 }}><Button variant="ghost" size="sm" onClick={keepBoth}>{t('keepBoth')}</Button></div>
     </ConfirmDialog>
   )
   return (
-    <Dialog title={t('move', { name: n.name })} size="sm" onClose={close} footer={<Button v="ghost" onClick={close}>{t('cancel')}</Button>}>
+    <Dialog title={t('move', { name: n.name })} size="sm" onClose={close} footer={<Button variant="ghost" onClick={close}>{t('cancel')}</Button>}>
       <div className={k('fl-dest')} role="listbox" aria-label={t('destinationFolder')}>
         <button className={k('menu-item')} role="option" aria-selected={n.parent == null} onClick={() => dest(null)}><FIcon /><span className={k('grow')}>{t('filesRoot')}</span></button>
         {s.fs.filter(f => f.kind === 'folder' && f.id !== n.id && !within(s.fs, f.id, n.id)).map(f => <button key={f.id} className={k('menu-item')} role="option" aria-selected={n.parent === f.id} onClick={() => dest(f.id)}><FIcon /><span className={k('grow trunc')}>{pathStr(s.fs, f.id)}</span></button>)}

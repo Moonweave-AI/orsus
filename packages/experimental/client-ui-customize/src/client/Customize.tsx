@@ -8,7 +8,7 @@ import {
   Dialog, IconChecklistOutlineRegular, IconCloseOutlineRegular, IconDownloadOutlineRegular,
   IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSparkleRegular,
   IconWarningTriangleOutlineRegular, Toast, kit,
-  PageHeader, Skeleton,
+  PageHeader, Skeleton, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { SnapshotSelectorHook } from '@moonweaveai/orsus-client-ui-slots'
 import type { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain/types'
@@ -39,7 +39,7 @@ import {
 import css from './Customize.module.css'
 
 const {
-  Badge, Button, Chip, EmptyState, ErrorState, I, Menu, PageFrame,
+  Badge, Chip, ErrorState, I, Menu, PageFrame,
   Segmented, Switch,
 } = kit
 
@@ -273,7 +273,7 @@ function FeedsSection({
   }, [searchQuery])
 
   if (renderSlot === undefined || !configSlots.itemIds.includes('feed')) {
-    return <EmptyState icon={Rss} title={t('channelsFeeds')} desc={t('channel.feedUnavailable')} />
+    return <EmptyState icon={<Rss size={20} />} title={t('channelsFeeds')} body={t('channel.feedUnavailable')} />
   }
   return (
     <div data-feed-query={searchQuery}>
@@ -342,7 +342,7 @@ function MarketPluginCard({
         <div className={css.shelfAct}>
           {installed
             ? <span className={css.state} data-v="muted">{t('installed')}</span>
-            : <Button size="sm" icon={IconDownloadOutlineRegular} onClick={onInstall}>{t('install')}</Button>}
+            : <Button variant="secondary" size="sm" icon={<IconDownloadOutlineRegular size={16} />} onClick={onInstall}>{t('install')}</Button>}
         </div>
       </div>
     </div>
@@ -447,11 +447,11 @@ function ConnectorShelfCard({
           )}
         </span>
         <div className={css.shelfAct}>
-          {!off && item.conn === 'signin' && <Button size="sm" onClick={() => { onReauth(item.id) }}>{t('reauthorize')}</Button>}
-          {!off && item.conn === 'error' && <Button size="sm" icon={IconRefreshOutlineRegular} onClick={() => { onReauth(item.id) }}>{t('retry')}</Button>}
+          {!off && item.conn === 'signin' && <Button variant="secondary" size="sm" onClick={() => { onReauth(item.id) }}>{t('reauthorize')}</Button>}
+          {!off && item.conn === 'error' && <Button variant="secondary" size="sm" icon={<IconRefreshOutlineRegular size={16} />} onClick={() => { onReauth(item.id) }}>{t('retry')}</Button>}
           {!off && item.conn === 'ok' && <Switch label={t('enable', { name: item.name })} checked onChange={(on) => { onEnable(item.id, on) }} />}
           {off && (
-            <Button size="sm" onClick={() => { if (item.installed) onEnable(item.id, true); else onInstall(item.id) }}>
+            <Button variant="secondary" size="sm" onClick={() => { if (item.installed) onEnable(item.id, true); else onInstall(item.id) }}>
               {t('connect')}
             </Button>
           )}
@@ -490,7 +490,7 @@ function TemplateConnectorCard({
         <div className={css.shelfAct}>
           {connected
             ? <span className={css.state} data-v="success"><span className={css.dot} data-v="success" />{t('connected')}</span>
-            : <Button size="sm" onClick={onConnect}>{t('connect')}</Button>}
+            : <Button variant="secondary" size="sm" onClick={onConnect}>{t('connect')}</Button>}
         </div>
       </div>
     </div>
@@ -593,7 +593,7 @@ function HttpAllowlistSection({
               onChange={(event) => { setHostInput(event.target.value) }}
               placeholder={t('httpAllowlistPlaceholder')}
             />
-            <Button
+            <Button variant="secondary"
               size="sm"
               disabled={saving || hostInput.trim() === ''}
               onClick={() => {
@@ -712,7 +712,7 @@ function SkillEditor({
   return (
     <Dialog title={skill === undefined ? t('newSkill') : t('editSkill')} description={t('aSkillIsWrittenInstructions')} size="md" closeLabel={t('close')} onClose={onClose} onSubmit={save}
       dirty={name !== '' || desc !== '' || body !== ''} discard={discard}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="primary" kbd="⌘↵" aria-label={skill === undefined ? t('create') : t('save')} disabled={!ok} onClick={save}>{skill === undefined ? t('create') : t('save')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="primary" kbd="⌘↵" aria-label={skill === undefined ? t('create') : t('save')} disabled={!ok} onClick={save}>{skill === undefined ? t('create') : t('save')}</Button></>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
         {skill === undefined && onInspectSource !== undefined && (
@@ -724,7 +724,7 @@ function SkillEditor({
                 onChange={(event) => { setImportUrl(event.target.value) }}
                 placeholder={t('importSkillUrlPlaceholder')}
               />
-              <Button size="sm" v="secondary" disabled={importUrl.trim() === '' || importing || busy} onClick={fetchFromUrl}>
+              <Button size="sm" variant="secondary" disabled={importUrl.trim() === '' || importing || busy} onClick={fetchFromUrl}>
                 {importing ? t('importingSkillUrl') : t('importSkillUrlAction')}
               </Button>
             </div>
@@ -873,11 +873,11 @@ function AddConnectorDialog({
       onSubmit={submit}
       footer={(
         <>
-          <Button v="ghost" onClick={onClose}>{t('cancel')}</Button>
-          <Button v="secondary" disabled={!valid || testState.status === 'testing'} onClick={runTest}>
+          <Button variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={!valid || testState.status === 'testing'} onClick={runTest}>
             {testState.status === 'testing' ? t('testingConnection') : t('testConnection')}
           </Button>
-          <Button v="primary" kbd="⌘↵" aria-label={t('connect')} disabled={!valid} onClick={submit}>{t('connect')}</Button>
+          <Button variant="primary" kbd="⌘↵" aria-label={t('connect')} disabled={!valid} onClick={submit}>{t('connect')}</Button>
         </>
       )}
     >
@@ -1020,8 +1020,8 @@ function ExchangeDialog({
   return (
     <Dialog title={title} size="md" closeLabel={t('close')} onClose={onClose} {...(isExport ? {} : { onSubmit: submit })}
       footer={<>
-        <Button v="ghost" onClick={onClose}>{t('close')}</Button>
-        {!isExport && <Button v="primary" kbd="⌘↵" aria-label={t('install')} disabled={!canSubmit} onClick={submit}>{t('install')}</Button>}
+        <Button variant="ghost" onClick={onClose}>{t('close')}</Button>
+        {!isExport && <Button variant="primary" kbd="⌘↵" aria-label={t('install')} disabled={!canSubmit} onClick={submit}>{t('install')}</Button>}
       </>}>
       <div className={css.form}>
         {submitError !== null && <div className={css.banner} data-v="danger" role="alert"><I icon={IconWarningTriangleOutlineRegular} size={14} /><span>{submitError}</span></div>}
@@ -1045,7 +1045,7 @@ function ExchangeDialog({
 function Confirm({ t, title, lines, confirm, onConfirm, onClose }: { readonly t: CustomizeT; readonly title: string; readonly lines: readonly string[]; readonly confirm: string; readonly onConfirm: () => void; readonly onClose: () => void }): ReactNode {
   return (
     <Dialog title={title} size="sm" closeLabel={t('close')} onClose={onClose}
-      footer={<><Button v="ghost" onClick={onClose}>{t('cancel')}</Button><Button v="danger" onClick={onConfirm}>{confirm}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('cancel')}</Button><Button variant="danger" onClick={onConfirm}>{confirm}</Button></>}>
       <ul className={css.cons}>{lines.map(line => <li key={line}>{line}</li>)}</ul>
     </Dialog>
   )
@@ -1288,12 +1288,12 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           { id: 'marketplace', label: t('viewMarketplace') },
         ]}
       />
-      <Button v="secondary" size="sm" icon={Globe} onClick={() => { setDialog({ kind: 'internet' }) }}>
+      <Button variant="secondary" size="sm" icon={<Globe size={16} />} onClick={() => { setDialog({ kind: 'internet' }) }}>
         {t('addFromInternetShort')}
       </Button>
       <Menu
         trigger={triggerProps => (
-          <Button {...triggerProps} v="primary" size="sm" icon={Plus}>
+          <Button {...triggerProps} variant="primary" size="sm" icon={<Plus size={16} />}>
             <span>{t('addAction')}</span>
             <ChevronDown size={13} aria-hidden="true" />
           </Button>
@@ -1301,7 +1301,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
         items={addMenuItems}
       />
       <Menu
-        trigger={triggerProps => <Button {...triggerProps} v="ghost" size="sm" icon={MoreHorizontal} aria-label={t('moreActions')} />}
+        trigger={triggerProps => <Button {...triggerProps} variant="ghost" size="sm" icon={<MoreHorizontal size={16} />} aria-label={t('moreActions')} />}
         items={moreItems}
       />
     </div>
@@ -1364,7 +1364,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
           <Badge v="outline">{t('cat.communication')}</Badge>
         </span>
         <div className={css.shelfAct}>
-          <Button size="sm" onClick={() => { setCategory('feeds') }}>{t('openFeeds')}</Button>
+          <Button variant="secondary" size="sm" onClick={() => { setCategory('feeds') }}>{t('openFeeds')}</Button>
         </div>
       </div>
     </div>
@@ -1376,7 +1376,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     }
     if (category === 'plugins') {
       if (filteredPlugins.length === 0) {
-        return <EmptyState icon={IconSearchOutlineRegular} title={q === '' ? t('noPluginsInThisView') : t('noPluginsMatch', { q })} desc={t('tryAnotherKeywordOrLook')} />
+        return <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={q === '' ? t('noPluginsInThisView') : t('noPluginsMatch', { q })} body={t('tryAnotherKeywordOrLook')} />
       }
       return (
         <>
@@ -1396,9 +1396,9 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
         <>
           {filteredConnectors.length === 0 && availableTemplates.length === 0 ? (
             <EmptyState
-              icon={q === '' ? IconPlusOutlineRegular : IconSearchOutlineRegular}
+              icon={q === '' ? <IconPlusOutlineRegular size={20} /> : <IconSearchOutlineRegular size={20} />}
               title={q === '' ? t('noConnectorsYet') : t('noConnectorsMatch', { q })}
-              desc={q === '' ? t('connectGithubLinearAndOther') : t('tryAnotherKeywordOrAdd')}
+              body={q === '' ? t('connectGithubLinearAndOther') : t('tryAnotherKeywordOrAdd')}
             />
           ) : (
             <>
@@ -1445,7 +1445,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
     }
     if (category === 'skills') {
       if (model.skills.length === 0) {
-        return <EmptyState icon={IconChecklistOutlineRegular} title={t('noSkillsYet')} desc={t('aSkillIsAWritten')} />
+        return <EmptyState icon={<IconChecklistOutlineRegular size={20} />} title={t('noSkillsYet')} body={t('aSkillIsAWritten')} />
       }
       return (
         <>
@@ -1458,7 +1458,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             ]} />
           </div>
           {filteredSkills.length === 0 ? (
-            <EmptyState icon={IconSearchOutlineRegular} title={t('noSkillsMatch', { q })} desc={t('tryAnotherKeywordOrCreate')} action={<Button onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button>} />
+            <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={t('noSkillsMatch', { q })} body={t('tryAnotherKeywordOrCreate')} action={<Button variant="secondary" onClick={() => { setDialog({ kind: 'skill' }) }}>{t('newSkill')}</Button>} />
           ) : (
             groupByDomain(filteredSkills, domainOfSkill).map(({ domain, items }) => {
               const key = `installed-skills:${domain}`
@@ -1487,7 +1487,7 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
       ...(showFeedsCard ? [{ kind: 'feeds' as const, domain: 'communication' as const }] : []),
     ]
     if (unified.length === 0) {
-      return <EmptyState icon={IconSearchOutlineRegular} title={q === '' ? t('noItemsInView') : t('noItemsMatch', { q })} desc={t('tryAnotherKeywordOrLook')} />
+      return <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={q === '' ? t('noItemsInView') : t('noItemsMatch', { q })} body={t('tryAnotherKeywordOrLook')} />
     }
     return (
       <>
@@ -1537,14 +1537,14 @@ export function Customize({ t, useModel, useNav, useConfigSlots, renderSlot, mar
             ]}
           />
           <Chip on={hideInstalled} onClick={() => { setHideInstalled(v => !v) }}>{t('hideInstalled')}</Chip>
-          <Button size="sm" v="secondary" icon={Store} onClick={() => { setDialog({ kind: 'marketplace' }) }}>
+          <Button size="sm" variant="secondary" icon={<Store size={16} />} onClick={() => { setDialog({ kind: 'marketplace' }) }}>
             {t('addMarketplaceAction')}
           </Button>
         </div>
         {marketState === 'loading' && <div className={css.caption} role="status">{t('marketLoading')}</div>}
         {marketState === 'error' && <div className={css.banner} data-v="warning" role="status">{t('marketError')}</div>}
         {marketItems.length === 0 ? (
-          <EmptyState icon={IconSearchOutlineRegular} title={t('noMatches')} desc={t('loosenTheFiltersOrInstall')} />
+          <EmptyState icon={<IconSearchOutlineRegular size={20} />} title={t('noMatches')} body={t('loosenTheFiltersOrInstall')} />
         ) : (
           groupByDomain(marketItems, entry => entry.domain).map(({ domain, items }) => {
             const key = `market:${domain}`

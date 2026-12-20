@@ -223,7 +223,7 @@ export function Tomb({ t, onRestore }: TombProps) {
       <IconTrashOutlineRegular size={13} />
       {t('messageDeletedAgentsThatAlready')}
       <span className={css.grow} />
-      <Button size="xs" v="ghost" icon={IconRefreshOutlineRegular} onClick={onRestore}>{t('undo')}</Button>
+      <Button size="xs" variant="ghost" icon={<IconRefreshOutlineRegular size={14} />} onClick={onRestore}>{t('undo')}</Button>
     </div>
   )
 }
@@ -357,8 +357,8 @@ export function EditBox({ t, initial, dir, onSave, onCancel }: EditBoxProps) {
             ? t('aMessageCannotBeEmpty')
             : t('agentsThatAlreadyRepliedAre')}
         </span>
-        <Button size="xs" v="ghost" onClick={onCancel}>{t('cancel')}</Button>
-        <Button size="xs" v="primary" disabled={empty} onClick={save}>{t('save')}</Button>
+        <Button size="xs" variant="ghost" onClick={onCancel}>{t('cancel')}</Button>
+        <Button size="xs" variant="primary" disabled={empty} onClick={save}>{t('save')}</Button>
       </div>
     </div>
   )
@@ -638,7 +638,7 @@ export function WaveActivityCapsule({ t, dir, groupId, activeWave, liveActivitie
               ))}
           </div>
           <div className={css.waveFoot}>
-            <Button size="xs" v="secondary" onClick={openSwarmLane}>{t('wave.openSwarmLane')}</Button>
+            <Button size="xs" variant="secondary" onClick={openSwarmLane}>{t('wave.openSwarmLane')}</Button>
           </div>
         </div>
       )}
@@ -744,7 +744,7 @@ export function ExecutionTraceBar({ t, dir, steps, live, onOpenWorkSession }: Ex
                   ? (
                     <Button
                       size="xs"
-                      v="secondary"
+                      variant="secondary"
                       onClick={() => {
                         onOpenWorkSession(
                           workSessionId,
@@ -905,13 +905,13 @@ export function ElicitationGateCard({ t, dir, waveId, step, onRespond }: Elicita
         onChange={(event) => { setNote(event.target.value) }}
       />
       <div className={css.elicitActions}>
-        <Button size="xs" v="primary" disabled={busy || onRespond === undefined} onClick={() => { void submit('confirm') }}>
+        <Button size="xs" variant="primary" disabled={busy || onRespond === undefined} onClick={() => { void submit('confirm') }}>
           {t('elicitation.confirm')}
         </Button>
-        <Button size="xs" v="secondary" disabled={busy || onRespond === undefined} onClick={() => { void submit('revise') }}>
+        <Button size="xs" variant="secondary" disabled={busy || onRespond === undefined} onClick={() => { void submit('revise') }}>
           {t('elicitation.revise')}
         </Button>
-        <Button size="xs" v="ghost" disabled={busy || onRespond === undefined} onClick={() => { void submit('abort') }}>
+        <Button size="xs" variant="ghost" disabled={busy || onRespond === undefined} onClick={() => { void submit('abort') }}>
           {t('elicitation.abort')}
         </Button>
       </div>

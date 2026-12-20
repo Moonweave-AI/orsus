@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import {
   ConfirmDialog, EntityRichText, IconCheckCircleOutlineRegular, IconCloseOutlineRegular,
   IconLinkOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular,
-  MenuSurface, QuietArea, QuietField, kit,
+  MenuSurface, QuietArea, QuietField, kit, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import { formatEntityMarkdownLink } from '@moonweaveai/orsus-entity-ref/types'
 import type { GoalCheckInEntity, GoalFields, GoalHealth, GoalKeyResultEntity, UpdateGoalPatch, UpdateKeyResultPatch } from './entity.ts'
@@ -405,13 +405,13 @@ export function GoalPeek({
             item.draft === true
               ? (
                 <div className={`${css.row} ${css.gap2}`}>
-                  <kit.Button size="xs" v="primary" onClick={() => { ops.publishCheckIn(item.id) }}>{t('checkIn.publish')}</kit.Button>
-                  <kit.Button size="xs" onClick={() => { ops.discardCheckIn(item.id) }}>{t('checkIn.discard')}</kit.Button>
+                  <Button size="xs" variant="primary" onClick={() => { ops.publishCheckIn(item.id) }}>{t('checkIn.publish')}</Button>
+                  <Button variant="secondary" size="xs" onClick={() => { ops.discardCheckIn(item.id) }}>{t('checkIn.discard')}</Button>
                 </div>
               )
               : (
                 <div className={css.row}>
-                  <kit.Button size="xs" v="ghost" onClick={() => { ops.deleteCheckIn(item.id) }}>{t('checkIn.delete')}</kit.Button>
+                  <Button size="xs" variant="ghost" onClick={() => { ops.deleteCheckIn(item.id) }}>{t('checkIn.delete')}</Button>
                 </div>
               )
           )}
@@ -602,9 +602,9 @@ export function GoalPeek({
                   {targetAgent === undefined ? t('agentSession.descGeneric') : t('agentSession.desc', { agent: targetAgent.name })}
                 </span>
               </div>
-              <kit.Button size="sm" v={sessionId === undefined ? 'secondary' : 'ghost'} onClick={() => { ops.openAgentSession?.(targetAgentId) }}>
+              <Button size="sm" variant={sessionId === undefined ? 'secondary' : 'ghost'} onClick={() => { ops.openAgentSession?.(targetAgentId) }}>
                 {sessionId === undefined ? t('agentSession.advance') : t('agentSession.open')}
-              </kit.Button>
+              </Button>
             </div>
           </section>
         )
@@ -613,7 +613,7 @@ export function GoalPeek({
       <section className={css.psec}>
         <div className={css.psecH}>
           <h4 className={`${css.ui} ${css.c1} ${css.grow}`}>{t('results')}</h4>
-          {!readOnly && <kit.Button size="xs" v="ghost" icon={IconPlusOutlineRegular} onClick={() => { setAddingKr(true) }}>{t('result.addShort')}</kit.Button>}
+          {!readOnly && <Button size="xs" variant="ghost" icon={<IconPlusOutlineRegular size={14} />} onClick={() => { setAddingKr(true) }}>{t('result.addShort')}</Button>}
         </div>
         {addingKr && (
           <form className={css.krAdd} onSubmit={(event) => { event.preventDefault(); submitKr() }}>
@@ -631,8 +631,8 @@ export function GoalPeek({
             </div>
             {krErr !== null && <div className={`${css.caption} ${css.err}`} role="alert">{krErr}</div>}
             <div className={`${css.row} ${css.gap2}`}>
-              <kit.Button size="xs" v="primary" type="submit">{t('result.add')}</kit.Button>
-              <kit.Button size="xs" v="ghost" type="button" onClick={() => { setAddingKr(false); setKrErr(null) }}>{t('cancel')}</kit.Button>
+              <Button size="xs" variant="primary" type="submit">{t('result.add')}</Button>
+              <Button size="xs" variant="ghost" type="button" onClick={() => { setAddingKr(false); setKrErr(null) }}>{t('cancel')}</Button>
             </div>
           </form>
         )}
@@ -653,7 +653,7 @@ export function GoalPeek({
           {!readOnly && (
             <kit.Dropdown align="end" width={280} label={t('projects.link')}
               trigger={({ ref, onClick, open, ...aria }) => (
-                <kit.Button size="xs" v="ghost" icon={IconLinkOutlineRegular} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>{t('projects.link')}</kit.Button>
+                <Button size="xs" variant="ghost" icon={<IconLinkOutlineRegular size={14} />} {...aria} ref={ref} onClick={onClick} aria-expanded={open}>{t('projects.link')}</Button>
               )}>
               {close => (
                 <>
@@ -794,14 +794,14 @@ export function GoalPeek({
             <div className={`${css.row} ${css.gap2}`}>
               <span className={`${css.caption} ${css.c3} ${css.tnum}`}>{text.length}/1000</span>
               <span className={css.grow} />
-              <kit.Button size="sm" v="ghost" disabled={text.trim() === ''}
+              <Button size="sm" variant="ghost" disabled={text.trim() === ''}
                 onClick={() => { ops.postCheckIn(health, text.trim(), true); setText('') }}>
                 {t('checkIn.saveDraft')}
-              </kit.Button>
-              <kit.Button size="sm" disabled={text.trim() === ''}
+              </Button>
+              <Button variant="secondary" size="sm" disabled={text.trim() === ''}
                 onClick={() => { ops.postCheckIn(health, text.trim(), false); setText('') }}>
                 {t('checkIn.post')}
-              </kit.Button>
+              </Button>
             </div>
           </div>
         )}

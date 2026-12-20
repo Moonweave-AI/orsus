@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Bookmark, CalendarDays, Diamond, Download, History, Search, Tags, Trash2, TriangleAlert, Upload } from 'lucide-react'
-import { kit } from '@moonweaveai/orsus-client-ui-primitives'
+import { kit, Button, EmptyState } from '@moonweaveai/orsus-client-ui-primitives'
 import { BoardView } from './BoardView.tsx'
 import { FilterChips, applyFilters, emptyFilters, filterCount, type FKey, type Filters } from './Filters.tsx'
 import { DeleteTaskDialog, NewProjectDialog, NewTaskDialog, taskDrawerMenuItems, taskRowMenuItems } from './Flows.tsx'
@@ -218,9 +218,9 @@ export function ProjectsPage({
                 <button type="button" className={css['pj-plain']} style={{ alignSelf: 'center' }} onClick={() => { work.openCalendar?.() }}><CalendarDays size={14} />{t('openInCalendar')}</button>
                 <div style={{ alignSelf: 'center' }}><kit.Segmented collapse items={layouts} value={view} onChange={(v) => { setView(v); setComposing(null) }} /></div>
                 <div style={{ alignSelf: 'center' }}>{moreMenu}</div>
-                <div style={{ alignSelf: 'center' }}><kit.Button v={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={G.plus} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</kit.Button></div>
+                <div style={{ alignSelf: 'center' }}><Button variant={peeked !== undefined ? 'secondary' : 'primary'} size="sm" icon={<G.plus size={16} />} kbd="C" onClick={() => { setDlg('task') }}>{t('newTask')}</Button></div>
               </>
-            ) : <div style={{ alignSelf: 'center' }}><kit.Button v="primary" size="sm" icon={G.plus} onClick={() => { setDlg('project') }}>{t('newProject')}</kit.Button></div>}
+            ) : <div style={{ alignSelf: 'center' }}><Button variant="primary" size="sm" icon={<G.plus size={16} />} onClick={() => { setDlg('project') }}>{t('newProject')}</Button></div>}
           </div>
           {tab === 'tasks' && !empty && phase !== 'loading' && (
             <div className={css['pj-bar']}>
@@ -237,18 +237,18 @@ export function ProjectsPage({
               {tab === 'projects' ? <div className={css['pj-scroll']}><ProjectCards tasks={tasks} onEdit={setEditProj} onMilestones={(p) => { setMsProject(p.id); setMore('milestones') }} onOpen={(p) => { setPeekProjectId(p.id) }} onViewTasks={viewProjectTasks} /></div>
                 : phase === 'loading' ? <SkeletonRows />
                   : phase === 'error' ? (
-                    <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('tasksDidNotLoadThe')}<span className={css['grow']} /><kit.Button size="xs" v="ghost" icon={G.refresh} onClick={onRetry}>{t('retry')}</kit.Button></div></div>
+                    <div className={css['pj-pad']}><div className={css['banner']} data-v="danger" role="alert"><TriangleAlert size={16} />{t('tasksDidNotLoadThe')}<span className={css['grow']} /><Button size="xs" variant="ghost" icon={<G.refresh size={14} />} onClick={onRetry}>{t('retry')}</Button></div></div>
                   ) : empty ? (
                     <>
                       <div className={css['pj-emptyWrap']}>
-                        <kit.EmptyState icon={G.listChecks} title={t('noTasksYet')} desc={t('writeDownOneThingTo')} />
+                        <EmptyState icon={<G.listChecks size={20} />} title={t('noTasksYet')} body={t('writeDownOneThingTo')} />
                       </div>
                       <kit.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
                     </>
                   ) : visible.length === 0 ? (
                     <>
                       <div className={css['pj-emptyWrap']}>
-                        <kit.EmptyState icon={G.search} title={t('noTasksMatch')} desc={t('loosenTheFiltersOrClear')} action={<kit.Button onClick={() => { setFilters(emptyFilters()); setQ('') }}>{t('clearFilters')}</kit.Button>} />
+                        <EmptyState icon={<G.search size={20} />} title={t('noTasksMatch')} body={t('loosenTheFiltersOrClear')} action={<Button variant="secondary" onClick={() => { setFilters(emptyFilters()); setQ('') }}>{t('clearFilters')}</Button>} />
                       </div>
                       <kit.KeyHintBar hints={[{ keys: ['C'], label: t('newTask') }]} />
                     </>

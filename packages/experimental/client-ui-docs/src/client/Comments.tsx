@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import {
   EntityRichText, IconCheckOutlineRegular, IconCloseOutlineRegular, IconMessagesOutlineRegular, IconTrashOutlineRegular,
-  QuietField, kit,
+  QuietField, kit, Button, EmptyState,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { DocsController, Outcome } from './controller.ts'
 import type { DocsT } from './locales.ts'
@@ -14,7 +14,7 @@ import { ago, personOf } from './people.ts'
 import type { CommentAnchor, CommentEntity, Person } from './types.ts'
 import css from './Docs.module.css'
 
-const { Badge, Button, EmptyState, IconButton, PersonAvatar, Segmented } = kit
+const { Badge, IconButton, PersonAvatar, Segmented } = kit
 
 /** Props of {@link CommentsPanel}. */
 export interface CommentsPanelProps {
@@ -131,7 +131,7 @@ function Composer({
             if (event.key === 'Enter') { event.preventDefault(); void send() }
           }}
         />
-        <Button size="sm" v="ghost" disabled={text.trim() === ''} onClick={() => { void send() }}>{t('comments.send')}</Button>
+        <Button size="sm" variant="ghost" disabled={text.trim() === ''} onClick={() => { void send() }}>{t('comments.send')}</Button>
       </div>
     </div>
   )
@@ -230,7 +230,7 @@ export function CommentsPanel({ t, lang, now, commands, docId, comments, people,
           ]}
         />
         {shown.length === 0
-          ? <EmptyState icon={IconMessagesOutlineRegular} title={t('comments.empty.title')} desc={t('comments.empty.desc')} />
+          ? <EmptyState icon={<IconMessagesOutlineRegular size={20} />} title={t('comments.empty.title')} body={t('comments.empty.desc')} />
           : shown.map(thread)}
       </div>
       <footer className={css.commentsFoot}>

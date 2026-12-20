@@ -1,6 +1,6 @@
 /** Resizable panes: width state with persisted size, the keyboard-operable handle, ResizablePane and SplitView. */
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { Button } from '../Button.tsx'
+import { Button } from '../../Button.tsx'
 import { Glyph } from '../glyphs.tsx'
 import { cx } from '../cx.ts'
 import { useLabT } from './copy.ts'
@@ -153,7 +153,7 @@ export function SplitView(
     return (
       <div ref={root} className={css.split} data-stacked="true">
         {readingOpen === true
-          ? <div className={css.splitRead}>{onBack !== undefined && <div style={{ padding: '8px 12px' }}><Button size="sm" v="ghost" icon={Glyph.arrowLeft} onClick={onBack}>{t('backToList')}</Button></div>}{reading}</div>
+          ? <div className={css.splitRead}>{onBack !== undefined && <div style={{ padding: '8px 12px' }}><Button size="sm" variant="ghost" icon={<Glyph.arrowLeft size={16} />} onClick={onBack}>{t('backToList')}</Button></div>}{reading}</div>
           : <div className={css.splitList} style={{ flex: 1 }}>{list}</div>}
       </div>
     )
