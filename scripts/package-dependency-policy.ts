@@ -65,6 +65,8 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
  * so the whole provider edge stays on one installed copy.
  */
 const PEER_REQUIRED_HOST_EXPORTS = {
+  // Reuse the single runtime-permission classifier across Host Home and Client Inbox/approval surfaces.
+  '@moonweaveai/orsus-client-ui-approval': ['isRuntimePermissionItem'],
   // `instanceof` checks need automations' own class instance.
   '@moonweaveai/orsus-experimental-automations': [
     'AutomationError', 'AutomationId',

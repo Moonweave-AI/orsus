@@ -473,6 +473,66 @@ function pageEntities(items: readonly WorkspaceEntity[], filter: EntityFilter): 
   return { items: sliced, nextCursor: last !== undefined && sliced.length < rest.length ? last.id : null }
 }
 
+/**
+ * Structured error thrown when rolling back automation rule toggles fails after a primary action failure.
+ */
+export class AutomationCompensationError extends Error {
+  /** Action whose cleanup failed (`deleteProject`, `restoreProject`, or `pauseAllAutomations`). */
+  readonly action: string
+  /** Rule ids left in an unconfirmed state that require manual reconciliation. */
+  readonly unresolvedRuleIds: readonly string[]
+
+  /**
+   * @param action - failing action name.
+   * @param unresolvedRuleIds - automation rule ids whose rollback update failed.
+   * @param cause - primary error that triggered compensation.
+   */
+  constructor(action: string, unresolvedRuleIds: readonly string[], cause: unknown) {
+    const primary = cause instanceof Error ? cause.message : String(cause)
+    super(
+      `${action} failed (${primary}); rollback failed for automation rule(s): ${unresolvedRuleIds.join(', ')}`,
+      { cause },
+    )
+    this.name = 'AutomationCompensationError'
+    this.action = action
+    this.unresolvedRuleIds = [...unresolvedRuleIds]
+  }
+}
+
+/** One automation rule toggle recorded for rollback on subsequent failure. */
+export interface AutomationToggleEntry {
+  /** Rule identifier. */
+  readonly id: string
+  /** Rule revision returned by the toggle that may need to be reverted. */
+  readonly revision: number
+}
+
+/**
+ * Restore previously toggled automation rules to `enabled`, attempting every entry in LIFO order
+ * and collecting ids whose compensating update failed.
+ * @param service - automation service managing the rules.
+ * @param entries - toggles already committed before the failure.
+ * @param enabled - target `enabled` flag to restore.
+ * @param principal - acting principal recorded on each compensating update.
+ * @returns rule ids whose rollback failed.
+ */
+export async function compensateAutomationEnabled(
+  service: AutomationsServicePort,
+  entries: readonly AutomationToggleEntry[],
+  enabled: boolean,
+  principal: string,
+): Promise<string[]> {
+  const failedIds: string[] = []
+  for (const entry of entries.toReversed()) {
+    try {
+      await service.update(entry.id, { enabled }, { principal }, entry.revision)
+    } catch (_rollbackError: unknown) {
+      failedIds.push(entry.id)
+    }
+  }
+  return failedIds
+}
+
 function translateHostError(error: unknown): never {
   if (error instanceof WorkspaceActionInvalid) throw error
   const message = error instanceof Error ? error.message : String(error)
@@ -1081,12 +1141,14 @@ export function registerAutomations(
                 paused.push({ rule, next })
               }
             } catch (error: unknown) {
-              for (const entry of paused) {
-                try {
-                  await engine.update(entry.rule.id, { enabled: true }, { principal: actor.id }, entry.next.revision)
-                } catch (_rollbackError: unknown) {
-                  // Best-effort restore of rules paused before a mid-loop failure; surface original error.
-                }
+              const failedIds = await compensateAutomationEnabled(
+                engine,
+                paused.map(({ next }) => ({ id: next.id, revision: next.revision })),
+                true,
+                actor.id,
+              )
+              if (failedIds.length > 0) {
+                throw new AutomationCompensationError('pauseAllAutomations', failedIds, error)
               }
               translateHostError(error)
             }

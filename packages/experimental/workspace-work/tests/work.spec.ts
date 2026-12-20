@@ -6,6 +6,7 @@ import { EntityId, WorkspaceActionInvalid } from '@moonweaveai/orsus-experimenta
 import Storage from '@moonweaveai/orsus-storage'
 import { defineDomain, DomainFacility, domainTable, scopedKey } from '@moonweaveai/orsus-storage-domain'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { AutomationCompensationError, type AutomationsServicePort, type HostAutomationRuleView } from '../src/automations.ts'
 import { ACCESS, Changes } from '../src/kernel.ts'
 import {
   automationSchema, blockSchema, counterSchema, milestoneSchema, projectSchema, runSchema, scheduleSchema,
@@ -595,6 +596,139 @@ describe('stream and isolation', () => {
     } finally {
       disposeLinkAction()
       disposeGoalKind()
+    }
+  })
+
+  it('scopes project rules per Space, compensates delete/restore failures, reports unresolved rollbacks, and retains pausedAutomationIds when automations is unavailable', async () => {
+    const { host, actor, act, get } = await fixture({ automations: false })
+    const secondSpace = await host.ctx.spaceRegistry.createSpace('Second')
+    const secondOwner = (await host.ctx.spaceRegistry.inviteMember(secondSpace.id, null, 'Bo', 'owner', 'password-bo')).principalId
+    const secondActor = host.human(secondOwner, secondSpace.id)
+
+    const projA = ok(await act('createProject', { name: 'Launch' }, actor)).value as string
+    const projB = ok(await act('createProject', { name: 'Launch' }, secondActor)).value as string
+    expect(projA).toBe(projB)
+
+    let liveRules: HostAutomationRuleView[] = [
+      {
+        id: 'sc-a-1', scopePage: host.space.id, authorizer: host.owner, name: 'A1',
+        trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projA, createdAt: 1, updatedAt: 1,
+      },
+      {
+        id: 'au-a-2', scopePage: host.space.id, authorizer: host.owner, name: 'A2',
+        trigger: { kind: 'event' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projA, createdAt: 1, updatedAt: 1,
+      },
+      {
+        id: 'sc-b-foreign', scopePage: secondSpace.id, authorizer: secondOwner, name: 'B1',
+        trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+        project: projB, createdAt: 1, updatedAt: 1,
+      },
+    ]
+    const makeService = (): AutomationsServicePort => ({
+      list: () => liveRules,
+      get: id => liveRules.find(rule => rule.id === id),
+      create: async () => { throw new Error('unused') },
+      update: async (id, patch, _editor, expectedRevision) => {
+        const current = liveRules.find(rule => rule.id === id)
+        if (current === undefined) throw new Error(`missing rule ${id}`)
+        if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+        const next: HostAutomationRuleView = {
+          ...current,
+          ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
+          revision: current.revision + 1,
+        }
+        liveRules = liveRules.map(rule => (rule.id === id ? next : rule))
+        return next
+      },
+      remove: async () => {},
+      previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
+      runNow: async () => { throw new Error('unused') },
+      test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+      runs: () => [],
+      onRun: () => () => {},
+    })
+
+    const mockAutomations = makeService()
+    let disposeAutomations: (() => void) | undefined = host.ctx.provide('automations' as never, mockAutomations as never)
+    try {
+      // Cross-Space colliding project slug: deleting Space A only pauses Space A's rules.
+      ok(await act('deleteProject', { id: projA }, actor, true))
+      expect(liveRules.find(rule => rule.id === 'sc-a-1')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'au-a-2')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'sc-b-foreign')).toMatchObject({ enabled: true, revision: 1 })
+
+      // With automations unavailable, restoreProject refuses and preserves pausedAutomationIds.
+      disposeAutomations()
+      disposeAutomations = undefined
+      const deferred = failed(await act('restoreProject', { id: projA }, actor))
+      expect(deferred.reason.key).toBe('automation.engine-unavailable')
+      expect(get('project', projA)).toMatchObject({ status: 'trashed', pausedAutomationIds: ['sc-a-1', 'au-a-2'] })
+
+      // Re-mount automations: restoreProject abort on rule #2 rolls back rule #1 and keeps project trashed.
+      disposeAutomations = host.ctx.provide('automations' as never, mockAutomations as never)
+      const origUpdate = mockAutomations.update.bind(mockAutomations)
+      const failRule2 = vi.spyOn(mockAutomations, 'update').mockImplementation(async (id, patch, editor, rev) => {
+        if (id === 'au-a-2' && patch.enabled === true) throw new Error('enable rule #2 failed')
+        return await origUpdate(id, patch, editor, rev)
+      })
+      await expect(act('restoreProject', { id: projA }, actor)).rejects.toThrow('enable rule #2 failed')
+      failRule2.mockRestore()
+      expect(get('project', projA)).toMatchObject({ status: 'trashed', pausedAutomationIds: ['sc-a-1', 'au-a-2'] })
+      expect(liveRules.find(rule => rule.id === 'sc-a-1')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'au-a-2')).toMatchObject({ enabled: false })
+
+      // restoreProject abort on workspace commit rolls back both re-enabled rules.
+      const failApply = vi.spyOn(Changes.prototype, 'apply').mockRejectedValueOnce(new Error('sqlite abort'))
+      await expect(act('restoreProject', { id: projA }, actor)).rejects.toThrow('sqlite abort')
+      failApply.mockRestore()
+      expect(get('project', projA)).toMatchObject({ status: 'trashed', pausedAutomationIds: ['sc-a-1', 'au-a-2'] })
+      expect(liveRules.find(rule => rule.id === 'sc-a-1')).toMatchObject({ enabled: false })
+      expect(liveRules.find(rule => rule.id === 'au-a-2')).toMatchObject({ enabled: false })
+
+      // restoreProject compensation failure surfaces structured AutomationCompensationError.
+      const failRestoreAndRollback = vi.spyOn(mockAutomations, 'update').mockImplementation(async (id, patch, editor, rev) => {
+        if (id === 'au-a-2' && patch.enabled === true) throw new Error('enable rule #2 failed')
+        if (id === 'sc-a-1' && patch.enabled === false) throw new Error('rollback rule #1 failed')
+        return await origUpdate(id, patch, editor, rev)
+      })
+      await expect(act('restoreProject', { id: projA }, actor)).rejects.toMatchObject({
+        name: 'AutomationCompensationError',
+        action: 'restoreProject',
+        unresolvedRuleIds: ['sc-a-1'],
+      })
+      failRestoreAndRollback.mockRestore()
+      // Reset sc-a-1 back to disabled before healthy restore verification.
+      await origUpdate('sc-a-1', { enabled: false }, { principal: actor.id })
+
+      // Healthy restore succeeds and re-enables both Space A rules.
+      ok(await act('restoreProject', { id: projA }, actor))
+      expect(get('project', projA)).toMatchObject({ status: 'active' })
+      expect(liveRules.find(rule => rule.id === 'sc-a-1')).toMatchObject({ enabled: true })
+      expect(liveRules.find(rule => rule.id === 'au-a-2')).toMatchObject({ enabled: true })
+
+      // deleteProject pause compensation failure surfaces structured AutomationCompensationError.
+      const failDeleteAndRollback = vi.spyOn(mockAutomations, 'update').mockImplementation(async (id, patch, editor, rev) => {
+        if (id === 'au-a-2' && patch.enabled === false) throw new Error('pause rule #2 failed')
+        if (id === 'sc-a-1' && patch.enabled === true) throw new Error('re-enable rule #1 failed')
+        return await origUpdate(id, patch, editor, rev)
+      })
+      let deleteErr: unknown
+      try {
+        await act('deleteProject', { id: projA }, actor, true)
+      } catch (error: unknown) {
+        deleteErr = error
+      }
+      failDeleteAndRollback.mockRestore()
+      expect(deleteErr).toBeInstanceOf(AutomationCompensationError)
+      expect(deleteErr).toMatchObject({
+        action: 'deleteProject',
+        unresolvedRuleIds: ['sc-a-1'],
+      })
+      expect(get('project', projA)).toMatchObject({ status: 'active' })
+    } finally {
+      disposeAutomations?.()
     }
   })
 

@@ -6,6 +6,7 @@
  */
 
 import { Context } from '@moonweaveai/cordis'
+import { isRuntimePermissionItem } from '@moonweaveai/orsus-client-ui-approval'
 import { InboxItemId, type HumanInboxItem, type MemberRef } from '@moonweaveai/orsus-experimental-human-inbox'
 import type {} from '@moonweaveai/orsus-experimental-human-inbox'
 import { ResidentId } from '@moonweaveai/orsus-experimental-resident'
@@ -93,7 +94,11 @@ export interface HomeInboxEntity {
   readonly later?: boolean | undefined
   readonly snoozedUntil?: number | undefined
   readonly risk?: { readonly level?: HomeRisk | undefined } | undefined
-  readonly toolCall?: { readonly toolName?: string | undefined; readonly sessionId?: string | undefined } | undefined
+  readonly toolCall?: {
+    readonly toolName?: string | undefined
+    readonly sessionId?: string | undefined
+    readonly freshApproval?: boolean | undefined
+  } | undefined
   readonly channelId?: string | undefined
   readonly section?: string | undefined
   readonly dismissed?: boolean | undefined
@@ -143,6 +148,14 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
   const sessionId = typeof toolObj?.['sessionId'] === 'string' && toolObj['sessionId'].trim() !== ''
     ? toolObj['sessionId'].trim()
     : undefined
+  const freshApproval = typeof toolObj?.['freshApproval'] === 'boolean' ? toolObj['freshApproval'] : undefined
+  const parsedToolCall = toolObj === undefined
+    ? undefined
+    : {
+      ...(toolName === undefined ? {} : { toolName }),
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(freshApproval === undefined ? {} : { freshApproval }),
+    }
   const parsedChannelId = typeof channelId === 'string' && channelId.trim() !== '' ? channelId.trim() : undefined
   const parsedSection = typeof section === 'string' && section.trim() !== '' ? section.trim() : undefined
   const parsedCategory = typeof category === 'string' && category.trim() !== '' ? category.trim() : undefined
@@ -153,9 +166,7 @@ function asInboxEntity(row: WorkspaceEntity): HomeInboxEntity | undefined {
     ...(typeof later === 'boolean' ? { later } : {}),
     ...(typeof snoozedUntil === 'number' ? { snoozedUntil } : {}),
     ...(parsedRisk === undefined ? {} : { risk: parsedRisk }),
-    ...(toolName === undefined && sessionId === undefined
-      ? {}
-      : { toolCall: { ...(toolName === undefined ? {} : { toolName }), ...(sessionId === undefined ? {} : { sessionId }) } }),
+    ...(parsedToolCall === undefined ? {} : { toolCall: parsedToolCall }),
     ...(parsedChannelId === undefined ? {} : { channelId: parsedChannelId }),
     ...(parsedSection === undefined ? {} : { section: parsedSection }),
     ...(typeof dismissed === 'boolean' ? { dismissed } : {}),
@@ -236,7 +247,8 @@ function invalid(key: string, params?: Record<string, string | number>): Workspa
 }
 
 /**
- * Open requests that wait for a member under the lab's count rule: every open `inbox` entity that is not `info`.
+ * Open requests that wait for a member under the Option A count rule: every open, undismissed `inbox` entity
+ * outside `resident-lifecycle` and runtime tool-permission items, excluding non-domain `info` rows.
  * @param items - `inbox` entities of one member.
  * @param now - epoch milliseconds.
  * @returns the counted items and the subset the member can act on now: not `mention`, not deferred/snoozed.
@@ -248,6 +260,7 @@ export function waitingItems(
     item.status === 'open'
     && item.dismissed !== true
     && item.section !== AGENT_APPROVAL_SECTION
+    && !isRuntimePermissionItem(item)
     && (item.kind !== 'info' || isDomainInboxItem(item)))
   const listed = counted.filter(item => item.kind !== 'mention'
     && item.later !== true

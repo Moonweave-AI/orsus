@@ -25,25 +25,25 @@ describe('aggregate entity', () => {
     const h = await boot()
     const first = h.home(h.human(h.owner))
     expect(h.home(h.human(h.owner))?.rev).toBe(first?.rev)
-    h.inbox.items.push(item('a', h.owner))
+    h.inbox.items.push(item('a', h.owner, { kind: 'proposal' }))
     expect(h.home(h.human(h.owner))?.rev).toBeGreaterThan(first?.rev ?? 0)
   })
 
   it('counts waiting requests by the lab rule and lists the ones to decide', async () => {
     const h = await boot()
     h.inbox.items.push(
-      item('old', h.owner, { createdAt: NOW.getTime() - 5000 }),
+      item('old', h.owner, { kind: 'proposal', createdAt: NOW.getTime() - 5000 }),
       item('new', h.owner, { kind: 'question', createdAt: NOW.getTime() - 1000 }),
       item('note', h.owner, { kind: 'mention' }),
       item('brief', h.owner, { kind: 'brief' }),
       item('later', h.owner, { kind: 'draft', snoozedFor: [{ principal: h.owner, until: NOW.getTime() + HOUR }] }),
-      item('theirs', h.member),
+      item('theirs', h.member, { kind: 'proposal' }),
     )
     const home = h.home(h.human(h.owner))
     expect(home?.needsCount).toBe(4)
     expect(home?.needs.map(row => row.id)).toEqual(['new', 'old'])
     expect(home?.needs[0]).toMatchObject({ kind: 'question', from: { kind: 'agent', name: 'Scout' }, snoozable: true })
-    expect(home?.needs[1]).toMatchObject({ kind: 'approval', risk: 'medium', snoozable: false })
+    expect(home?.needs[1]).toMatchObject({ kind: 'decision', snoozable: true })
   })
 
   it('names a human requester and an unknown agent by id', async () => {
@@ -64,16 +64,25 @@ describe('aggregate entity', () => {
     expect(home?.needs).toHaveLength(2)
   })
 
-  it('counts and lists requests under the pure rule', () => {
+  it('counts and lists requests under the pure rule and excludes all runtime-permission predicates', () => {
+    const now = NOW.getTime()
     const rows = [
-      { id: 'a', kind: 'approval', agent: 'scout', title: 'A', status: 'open', at: NOW.getTime() - 1000 },
-      { id: 'b', kind: 'mention', agent: 'scout', title: 'B', status: 'open', at: NOW.getTime() - 500 },
-      { id: 'c', kind: 'approval', agent: 'scout', title: 'C', status: 'allowed', at: NOW.getTime() },
-      { id: 'd', kind: 'info', agent: 'scout', title: 'D', status: 'open', at: NOW.getTime() },
+      { id: 'ws-decision', kind: 'decision', agent: 'scout', title: 'Approve roadmap', status: 'open', at: now - 1000, category: 'task' },
+      { id: 'ws-info', kind: 'info', agent: 'scout', title: 'Task ready', status: 'open', at: now - 900, task: 't-1' },
+      { id: 'ws-mention', kind: 'mention', agent: 'scout', title: 'B', status: 'open', at: now - 500 },
+      { id: 'closed', kind: 'decision', agent: 'scout', title: 'C', status: 'allowed', at: now },
+      { id: 'plain-info', kind: 'info', agent: 'scout', title: 'D', status: 'open', at: now },
+      { id: 'rt-approval', kind: 'approval', agent: 'scout', title: 'Tool approval', status: 'open', at: now - 100 },
+      { id: 'rt-info-toolcall', kind: 'info', agent: 'scout', title: 'Task brief', status: 'open', at: now - 100, task: 't-1', toolCall: { toolName: 'bash' } },
+      { id: 'rt-fresh-toolcall', kind: 'decision', agent: 'scout', title: 'Sink', status: 'open', at: now - 100, category: 'task', toolCall: { freshApproval: true } },
+      { id: 'rt-draft', kind: 'decision', agent: 'scout', title: 'Draft: send email', status: 'open', at: now - 100, category: 'task' },
+      { id: 'rt-session-basis', kind: 'decision', agent: 'scout', title: 'Session perm', status: 'open', at: now - 100, basis: 'session-approval:s1' },
+      { id: 'rt-autonomy-basis', kind: 'decision', agent: 'scout', title: 'Autonomy perm', status: 'open', at: now - 100, basis: 'autonomy:act-1' },
+      { id: 'rt-workspace-basis', kind: 'decision', agent: 'scout', title: 'Action perm', status: 'open', at: now - 100, basis: 'workspace-action:a1' },
     ]
-    const { counted, listed } = waitingItems(rows, NOW.getTime())
-    expect(counted.map(row => row.id)).toEqual(['a', 'b'])
-    expect(listed.map(row => row.id)).toEqual(['a'])
+    const { counted, listed } = waitingItems(rows, now)
+    expect(counted.map(row => row.id)).toEqual(['ws-decision', 'ws-info', 'ws-mention'])
+    expect(listed.map(row => row.id)).toEqual(['ws-info', 'ws-decision'])
   })
 
   it('builds Today and Later from calendar blocks and tasks', async () => {
@@ -312,7 +321,7 @@ describe('host entry and domain edge cases', () => {
     expect(closeFail).toHaveBeenCalledOnce()
   })
 
-  it('parses inbox risk, toolCall, malformed rows, expired snoozes, and handles missing inbox kind', async () => {
+  it('excludes runtime approvals/toolCall rows, skips malformed rows, handles expired snoozes, and handles missing inbox kind', async () => {
     const h = await boot({ awaitingLimit: 10 })
     const realQuery = h.domain.query.bind(h.domain)
     vi.spyOn(h.domain, 'query').mockImplementation((kind, filter, actor) => {
@@ -320,26 +329,21 @@ describe('host entry and domain edge cases', () => {
       return {
         items: [
           { id: 'bad' as never, rev: 1 },
-          { id: 'r-high' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'High', status: 'open', at: NOW.getTime() - 10, risk: { level: 'high' } },
-          { id: 'r-bash' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Bash', status: 'open', at: NOW.getTime() - 20, toolCall: { toolName: 'bash' } },
-          { id: 'r-term' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Term', status: 'open', at: NOW.getTime() - 30, toolCall: { toolName: 'terminal_run' } },
-          { id: 'r-med' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Write', status: 'open', at: NOW.getTime() - 40, toolCall: { toolName: 'write' } },
-          { id: 'r-other' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Other', status: 'open', at: NOW.getTime() - 50, risk: [], toolCall: { toolName: 'other' } },
-          { id: 'r-arr' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Arr', status: 'open', at: NOW.getTime() - 60, toolCall: [] },
+          { id: 'rt-high' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'High', status: 'open', at: NOW.getTime() - 10, risk: { level: 'high' } },
+          { id: 'rt-bash' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Bash', status: 'open', at: NOW.getTime() - 20, toolCall: { toolName: 'bash' } },
+          { id: 'rt-info' as never, rev: 1, kind: 'info', agent: 'scout', title: 'Brief', status: 'open', at: NOW.getTime() - 30, task: 't-1', toolCall: { toolName: 'write' } },
+          { id: 'rt-fresh' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Fresh', status: 'open', at: NOW.getTime() - 35, toolCall: { freshApproval: true } },
+          { id: 'rt-draft' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Draft: publish', status: 'open', at: NOW.getTime() - 40, category: 'project' },
+          { id: 'rt-arr' as never, rev: 1, kind: 'approval', agent: 'scout', title: 'Arr', status: 'open', at: NOW.getTime() - 60, toolCall: [] },
+          { id: 'ws-keep' as never, rev: 1, kind: 'decision', agent: 'scout', title: 'Ship', status: 'open', at: NOW.getTime() - 70, category: 'project' },
+          { id: 'ws-info' as never, rev: 1, kind: 'info', agent: 'scout', title: 'Milestone', status: 'open', at: NOW.getTime() - 80, basis: 'task:T-1' },
         ],
         nextCursor: null,
       }
     })
     const home = h.home(h.human(h.owner))
-    expect(home?.needsCount).toBe(6)
-    expect(home?.needs.map(n => [n.id, n.risk])).toEqual([
-      ['r-high', 'high'],
-      ['r-bash', 'high'],
-      ['r-term', 'high'],
-      ['r-med', 'medium'],
-      ['r-other', 'medium'],
-      ['r-arr', 'medium'],
-    ])
+    expect(home?.needsCount).toBe(2)
+    expect(home?.needs.map(n => n.id)).toEqual(['ws-keep', 'ws-info'])
     const { listed } = waitingItems([
       { id: 'w1', kind: 'question', agent: 'scout', title: 'Expired', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() - 1000 },
       { id: 'w2', kind: 'question', agent: 'scout', title: 'Future', status: 'open', at: NOW.getTime(), snoozedUntil: NOW.getTime() + 1000 },
@@ -572,16 +576,15 @@ describe('workspace-work, workspace-people, and watch integration', () => {
     await h.dispose()
   })
 
-  it('populates channelId, sessionId, and targetHref on HomeNeed for channel, Work Session, and domain items', async () => {
+  it('populates channelId and targetHref for non-runtime channel/domain items and excludes runtime tool approvals', async () => {
     const h = await boot()
     const actor = h.human(h.owner)
     h.inbox.items.push(
       item('need-ch', h.owner, {
-        kind: 'approval',
-        section: 'approvals',
-        title: 'Approve dispatch_swarm_wave',
+        kind: 'proposal',
+        section: 'work-updates',
+        title: 'Channel task review',
         basis: { trigger: 'chat:ch-swarm' },
-        toolCall: { sessionId: 'ses-sub-1' as never, toolName: 'dispatch_swarm_wave' },
         createdAt: NOW.getTime() - 1000,
       }),
       item('need-ses', h.owner, {
@@ -600,17 +603,12 @@ describe('workspace-work, workspace-people, and watch integration', () => {
       }),
     )
     const home = h.home(actor)
+    expect(home?.needsCount).toBe(2)
     expect(home?.needs).toEqual([
       expect.objectContaining({
         id: 'need-ch',
         channelId: 'ch-swarm',
-        sessionId: 'ses-sub-1',
         targetHref: 'orsus://group/ch-swarm#approval=need-ch',
-      }),
-      expect.objectContaining({
-        id: 'need-ses',
-        sessionId: 'ses-cold-1',
-        targetHref: 'orsus://session/ses-cold-1#approval=need-ses',
       }),
       expect.objectContaining({
         id: 'need-dom',
