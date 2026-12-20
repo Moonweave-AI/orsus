@@ -126,7 +126,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       const prev = dbSyncChains.get(spaceId) ?? Promise.resolve()
       const next = prev.then(() => Promise.resolve()).then(async () => {
         if (disposed) return
-        const dbPatches = await reconcileSpaceDatabasesFromLedger(ports, spaceId)
+        const dbPatches = await reconcileSpaceDatabasesFromLedger(ports, spaceId, {
+          withDbLock: (dbPageId, fn) => ctx.workspaceDomain.withEntityLock(`doc_db:${spaceId}:${dbPageId}`, fn),
+        })
         if (!isDisposed() && dbPatches.length > 0) ctx.workspaceDomain.announce(spaceId, dbPatches)
       }).catch(() => {
         // Best-effort ledger-to-db projection; explicit db actions remain authoritative.

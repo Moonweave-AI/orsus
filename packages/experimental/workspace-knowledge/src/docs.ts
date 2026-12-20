@@ -16,7 +16,9 @@ import {
 } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { registerDocBlocks } from './blocks.ts'
 import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from './ports.ts'
-import { appendLinkedDbRow, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages } from './db.ts'
+import {
+  appendLinkedDbRow, assertUniqueRowIds, buildDbSchemaFields, initializeDocDb, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
+} from './db.ts'
 import { DOC_STATUSES, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
 /** Kind name of the doc entity. */
@@ -741,6 +743,9 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
         if (input.parent != null) ownDoc(ports, input.parent, actor)
         // Normalize legacy `folder` requests to editable `page` documents (Everything-is-a-Page).
         const kind: 'page' | 'db' = input.kind === 'db' ? 'db' : 'page'
+        if (kind === 'db' && input.rows !== undefined) {
+          assertUniqueRowIds([], input.rows.flatMap(row => row.id === undefined ? [] : [{ id: row.id }]))
+        }
         const requestId = input.requestId ?? randomUUID()
         const initialText = input.text ?? ''
         return {
@@ -897,22 +902,42 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
       input: idInput,
       plan(input, actor) {
         const root = trashedDocRoot(ports, input.id, actor)
+        const collectRestoreScope = () => {
+          const members = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
+            && page.id !== root.id && ports.domain.table('doc_trash').get(page.id)?.with === root.id).map(page => page.id)
+          const ids = [root.id, ...members]
+          const detachedRows = new Map<string, NonNullable<DocTrashRow['detachedRow']>>()
+          for (const id of ids) {
+            const detached = ports.domain.table('doc_trash').get(id)?.detachedRow
+            if (detached !== undefined) detachedRows.set(id, detached)
+          }
+          return { ids, detachedRows }
+        }
+        const assertNoDetachedIdCollision = (detachedRows: ReadonlyMap<string, NonNullable<DocTrashRow['detachedRow']>>) => {
+          for (const [id, detached] of detachedRows) {
+            const storedDb = ports.domain.table('doc_db').get(detached.dbPageId)
+            if (storedDb?.rows.some(row => row.id === detached.row.id && row.rowPageId !== id)) {
+              throw new WorkspaceActionInvalid({ key: 'doc.db-row-exists', params: { rowId: detached.row.id } })
+            }
+          }
+        }
+        const initialScope = collectRestoreScope()
+        assertNoDetachedIdCollision(initialScope.detachedRows)
         return {
           target: target(root),
           text: { key: 'doc.restored', params: { title: root.title } },
           async apply() {
-            const members = ports.space.listPages(actor.spaceId).filter(page => isUserDoc(ports, page) && page.lifecycle === 'trashed'
-              && page.id !== root.id && ports.domain.table('doc_trash').get(page.id)?.with === root.id).map(page => page.id)
-            const ids = [root.id, ...members]
-            const detachedRows = new Map<string, NonNullable<DocTrashRow['detachedRow']>>()
-            for (const id of ids) {
-              const detached = ports.domain.table('doc_trash').get(id)?.detachedRow
-              if (detached !== undefined) detachedRows.set(id, detached)
+            const { detachedRows: plannedDetached } = collectRestoreScope()
+            const dbLockKeys = [...new Set([...plannedDetached.values()].map(entry => `doc_db:${actor.spaceId}:${entry.dbPageId}`))].sort()
+            const execute = async () => {
+              const { ids, detachedRows } = collectRestoreScope()
+              assertNoDetachedIdCollision(detachedRows)
+              for (const id of ids) await guard(() => ports.space.untrashPage(id))
+              const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' }, detachedRows)
+              await ports.domain.transaction((tx) => { for (const id of ids) tx.table('doc_trash').delete(id) })
+              return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
             }
-            for (const id of ids) await guard(() => ports.space.untrashPage(id))
-            await ports.domain.transaction((tx) => { for (const id of ids) tx.table('doc_trash').delete(id) })
-            const dbPatches = await syncDatabaseRowsForPages(ports, actor.spaceId, ids, { kind: 'touch' }, detachedRows)
-            return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
+            return dbLockKeys.length === 0 ? execute() : workspace.withEntityLock(dbLockKeys, execute)
           },
           inverse: () => ({ action: 'deleteDoc', input: { id: root.id } }),
         }
