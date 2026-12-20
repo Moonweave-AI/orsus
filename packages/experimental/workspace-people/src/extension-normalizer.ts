@@ -6,8 +6,8 @@
  * @module @moonweaveai/orsus-experimental-workspace-people/extension-normalizer
  */
 
-import { existsSync } from 'node:fs'
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve } from 'node:path'
 import type { JsonValue } from '@moonweaveai/orsus-util-values'
 import {
@@ -23,9 +23,11 @@ import {
 import {
   KV_SKILL_BODY_MAX, SKILL_BODY_MAX, canonicalSkillDir,
   disabledOverridesPath, formatCanonicalSkillMarkdown, readDisabledSkillOverrideState,
-  resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, syncSkillToResidentCharter, writeCanonicalSkillFile,
-  writeDisabledSkillOverride, type SkillCatalog, type SkillRegistrarHandle,
+  resolveOrsusHomeDir, rollbackWrittenSkillFile, slug, stashUnrestoredSkillManifest,
+  syncSkillToResidentCharter, writeCanonicalSkillFile, writeDisabledSkillOverride,
+  type SkillCatalog, type SkillRegistrarHandle,
 } from './skills.ts'
+import type { ConnectorConfigRecord, ConnectorRecord, SkillRecord } from './schema.ts'
 import {
   PERSON_KIND, PLUGIN_KIND, SKILL_KIND, bump, invalid, putPatch, requireManager, translate,
   type PeopleEnv,
@@ -92,6 +94,7 @@ export interface InstalledMcpServerReceipt {
 /** Prior workspace and filesystem state captured for one affected skill before writing. */
 export interface InstalledSkillPriorState {
   readonly rowExisted: boolean
+  readonly rowState?: 'absent' | 'trashed' | 'active' | undefined
   readonly dirExisted: boolean
   readonly hadSkillMd: boolean
   readonly priorDisabledFileExisted: boolean
@@ -123,6 +126,7 @@ export interface UniversalInstallResult {
   readonly installedMcpServers: readonly InstalledMcpServerReceipt[]
   readonly installedSkills: readonly InstalledSkillReceipt[]
   readonly warnings: readonly string[]
+  readonly rollbackToken?: string | undefined
 }
 
 /** Optional overrides supplied by the user in the unified "Add from Internet" dialog. */
@@ -195,21 +199,9 @@ function splitTokens(line: string): string[] {
   )
 }
 
-/**
- * Derive a valid `mcp-client` server name matching `[A-Za-z0-9_-]{1,32}`.
- * @param raw - raw package, hostname, or user label.
- * @returns sanitized server namespace.
- */
-export function sanitizeServerName(raw: string): string {
-  let stripped = raw
-    .trim()
-    .replace(/^mcp:/i, '')
-    .replace(/^@[^/]+\//, '')
-    .replace(/^[^/]+\//, '')
-    .replace(/@[^/]+$/, '')
-    .replace(/[^A-Za-z0-9_-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  // Normalize separators before looping and bound length inside the loop so dotted and long names reach a fixed point.
+function stripServerAffixes(value: string): string {
+  let stripped = value.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+  // Bound length inside the loop so dotted, scoped, and truncated names converge to one fixed point.
   let prev: string
   do {
     prev = stripped
@@ -220,9 +212,27 @@ export function sanitizeServerName(raw: string): string {
       .slice(0, 32)
       .replace(/^-+|-+$/g, '')
   } while (stripped !== prev)
-  if (stripped !== '' && SERVER_NAME_PATTERN.test(stripped)) return stripped.toLowerCase()
-  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/^-+|-+$/g, '')
-  return fallback !== '' && SERVER_NAME_PATTERN.test(fallback) ? fallback.toLowerCase() : 'mcp-server'
+  return stripped
+}
+
+/**
+ * Derive a valid `mcp-client` server name matching `[A-Za-z0-9_-]{1,32}` with fixed-point idempotence.
+ * @param raw - raw package, hostname, or user label.
+ * @returns sanitized server namespace.
+ */
+export function sanitizeServerName(raw: string): string {
+  const unscoped = raw
+    .trim()
+    .replace(/^mcp:/i, '')
+    .replace(/^@[^/]+\//, '')
+    .replace(/^[^/]+\//, '')
+    .replace(/@[^/]+$/, '')
+  const cleaned = stripServerAffixes(unscoped)
+  if (cleaned !== '' && SERVER_NAME_PATTERN.test(cleaned)) return cleaned.toLowerCase()
+  const fallback = stripServerAffixes(raw)
+  if (fallback !== '' && SERVER_NAME_PATTERN.test(fallback)) return fallback.toLowerCase()
+  // 'server' is itself a fixed point of stripServerAffixes, unlike 'mcp-server'.
+  return 'server'
 }
 
 function sanitizeSkillSlug(raw: string): string {
@@ -1622,7 +1632,106 @@ export async function inspectInternetExtension(
   }
 }
 
-async function installNormalizedMcpServers(
+interface RollbackFailure {
+  readonly id: string
+  readonly error: string
+}
+
+type ExtensionRollbackFn = () => Promise<readonly RollbackFailure[]>
+
+const EXTENSION_ROLLBACKS_KEY = Symbol.for('orsus.extensionInstall.rollbacks')
+const MAX_EXTENSION_ROLLBACKS = 64
+
+function getExtensionRollbackRegistry(): Map<string, ExtensionRollbackFn> {
+  const scope = globalThis as Record<PropertyKey, unknown>
+  const existing = scope[EXTENSION_ROLLBACKS_KEY]
+  if (existing instanceof Map) return existing as Map<string, ExtensionRollbackFn>
+  const created = new Map<string, ExtensionRollbackFn>()
+  scope[EXTENSION_ROLLBACKS_KEY] = created
+  return created
+}
+
+function registerExtensionRollback(fn: ExtensionRollbackFn): string {
+  const registry = getExtensionRollbackRegistry()
+  while (registry.size >= MAX_EXTENSION_ROLLBACKS) {
+    const oldest = registry.keys().next()
+    if (oldest.done) break
+    registry.delete(oldest.value)
+  }
+  const token = randomUUID()
+  registry.set(token, fn)
+  return token
+}
+
+interface RollbackStep {
+  readonly id: string
+  readonly run: () => Promise<void>
+}
+
+async function runRollbackSteps(steps: readonly RollbackStep[]): Promise<RollbackFailure[]> {
+  const failures: RollbackFailure[] = []
+  for (let i = steps.length - 1; i >= 0; i -= 1) {
+    const step = steps[i]
+    if (step === undefined) continue
+    try {
+      await step.run()
+    } catch (error: unknown) {
+      failures.push({ id: step.id, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return failures
+}
+
+function isEnoentError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+function formatUnknownError(error: unknown): string {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'string') return error
+  try {
+    return JSON.stringify(error)
+  } catch {
+    return 'unknown error'
+  }
+}
+
+interface PreflightMcpItem {
+  readonly plan: NormalizedMcpServerPlan
+  readonly serverName: string
+  readonly connectorId: string
+  readonly transport: 'stdio' | 'streamable-http'
+  readonly auth: 'oauth' | 'apikey' | 'local'
+  readonly mergedEnv: Record<string, string>
+  readonly mergedHeaders: Record<string, string>
+  readonly cwd: string | undefined
+  readonly category: ExtensionDomainCategory
+  readonly target: string
+  readonly displayTarget: string
+  readonly mcpConfig: Record<string, unknown>
+  readonly existedBefore: boolean
+  readonly priorEditorEntry: { readonly id: string; readonly name: string; readonly config?: Record<string, unknown> } | undefined
+  readonly hadUnownedEditorEntry: boolean
+  readonly priorConfigRow: ConnectorConfigRecord | undefined
+  readonly priorConnectorRow: ConnectorRecord | undefined
+  readonly priorMeta: ReturnType<Catalog['getConnectorMeta']>
+}
+
+interface PreflightSkillItem {
+  readonly plan: NormalizedSkillPlan
+  readonly skillDir: string
+  readonly existingSkillFile: string
+  readonly dirExistedBefore: boolean
+  readonly hadSkillMdBefore: boolean
+  readonly priorSkillText: string | undefined
+  readonly priorRow: SkillRecord | undefined
+  readonly priorMeta: ReturnType<SkillRegistrarHandle['getMeta']>
+  readonly rowState: 'absent' | 'trashed' | 'active'
+  readonly priorDisabledFileExisted: boolean
+  readonly priorDisabled: boolean
+}
+
+function preflightMcpServers(
   env: PeopleEnv,
   actor: WorkspaceActor,
   catalog: Catalog,
@@ -1635,38 +1744,28 @@ async function installNormalizedMcpServers(
     readonly headers?: Readonly<Record<string, string>> | undefined
     readonly auth?: 'oauth' | 'apikey' | 'local' | undefined
     readonly transport?: 'stdio' | 'streamable-http' | undefined
-    readonly grantAgents?: boolean | undefined
   },
-): Promise<{ readonly receipts: InstalledMcpServerReceipt[]; readonly patches: EntityPatch[] }> {
+): PreflightMcpItem[] {
   const { ctx, domain } = env
-  const receiptsById = new Map<string, InstalledMcpServerReceipt>()
-  const priorConnectorExisted = new Map<string, boolean>()
-  const patches: EntityPatch[] = []
   const editor = readConfigEditor(ctx)
-  const runtime = ctx.get('mcpResources')
   const single = servers.length === 1
+  const byId = new Map<string, PreflightMcpItem>()
+  const cfgTable = scopedTable(domain.table('connector_config'), actor.spaceId)
+  const connTable = scopedTable(domain.table('connector'), actor.spaceId)
+  const catalogRows = catalog.rows(actor.spaceId)
 
   for (const plan of servers) {
     const serverName = single && overrides.name !== undefined && overrides.name.trim() !== ''
       ? sanitizeServerName(overrides.name)
       : plan.serverName
     const connectorId = `${CONNECTOR_PREFIX}${serverName}`
-    if (!priorConnectorExisted.has(serverName)) {
-      const existedInEditor = editor !== undefined && findMcpEntry(editor, serverName) !== undefined
-      const existedInTable = scopedTable(domain.table('connector_config'), actor.spaceId).get(serverName) !== undefined
-      const existedInCatalog = catalog.rows(actor.spaceId).some(item => item.id === connectorId && item['installed'] === true)
-      priorConnectorExisted.set(serverName, existedInEditor || existedInTable || existedInCatalog)
-    }
-    const existedBefore = priorConnectorExisted.get(serverName) === true
     const transport = single && overrides.transport !== undefined ? overrides.transport : plan.transport
     const auth = single && overrides.auth !== undefined ? overrides.auth : plan.auth
     const mergedEnv = { ...(plan.env ?? {}), ...(single ? overrides.env : undefined) }
     const mergedHeaders = { ...(plan.headers ?? {}), ...(single ? overrides.headers : undefined) }
     const cwd = (single && overrides.cwd !== undefined && overrides.cwd.trim() !== '') ? overrides.cwd.trim() : plan.cwd
     const category = overrides.category ?? plan.category
-    const target = transport === 'stdio'
-      ? (plan.command ?? '')
-      : (plan.url ?? '')
+    const target = transport === 'stdio' ? (plan.command ?? '') : (plan.url ?? '')
     const displayTarget = transport === 'stdio'
       ? [plan.command ?? '', ...(plan.args ?? [])].filter(Boolean).join(' ')
       : target
@@ -1679,91 +1778,69 @@ async function installNormalizedMcpServers(
       ...(Object.keys(mergedEnv).length === 0 ? {} : { env: mergedEnv }),
       ...(cwd === undefined ? {} : { cwd }),
     })
-
-    if (editor !== undefined) {
-      const existing = findMcpEntry(editor, serverName)
-      if (existing !== undefined && (editor.describe?.(existing).profileOwned ?? true)) {
-        await translate(() => editor.removeEntry(existing.options.id))
+    const prev = byId.get(connectorId)
+    if (prev !== undefined) {
+      byId.set(connectorId, { ...prev, plan, transport, auth, mergedEnv, mergedHeaders, cwd, category, target, displayTarget, mcpConfig })
+      continue
+    }
+    const existing = editor === undefined ? undefined : findMcpEntry(editor, serverName)
+    const owned = existing === undefined ? false : (editor?.describe?.(existing).profileOwned ?? true)
+    const priorEditorEntry = existing !== undefined && owned
+      ? {
+        id: existing.options.id,
+        name: existing.options.name,
+        ...(existing.options.config === undefined ? {} : { config: structuredClone(existing.options.config) }),
       }
-      await translate(() => editor.addEntry({ id: mcpEntryId(serverName), name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
-    }
-
-    catalog.setConnectorMeta(actor.spaceId, serverName, {
-      category,
-      tags: deriveExtensionTags({ id: serverName, category, group: 'connector', transport, keywords: ['mcp', ...plan.tags] }),
-      ...(Object.keys(mergedEnv).length === 0 ? {} : { env: mergedEnv }),
-      ...(cwd === undefined ? {} : { cwd }),
-      ...(Object.keys(mergedHeaders).length === 0 ? {} : { headers: mergedHeaders }),
-    })
-
-    await domain.transaction((tx) => {
-      scopedTxTable(tx.table('connector_config'), actor.spaceId).put(serverName, {
-        spaceId: actor.spaceId,
-        name: serverName,
-        auth,
-        target: displayTarget,
-        enabled: true,
-        updatedAt: Date.now(),
-      })
-    })
-
-    let probed = false
-    let toolCount: number | undefined
-    let probeError: string | undefined
-    if (runtime !== undefined && typeof runtime.test === 'function') {
-      try {
-        const probeRes: unknown = await runtime.test(mcpConfig)
-        probed = true
-        if (isRecord(probeRes) && probeRes['ok'] === true && Array.isArray(probeRes['tools'])) {
-          toolCount = probeRes['tools'].length
-        } else if (isRecord(probeRes) && typeof probeRes['error'] === 'string') {
-          probeError = probeRes['error']
-        }
-      } catch (error) {
-        probed = true
-        probeError = error instanceof Error ? error.message : String(error)
-      }
-    }
-
-    if (overrides.grantAgents !== false) {
-      patches.push(...await grantMcpServerToActiveResidents(env, actor, serverName, catalog))
-    }
-    const out = await pluginOutcome(env, actor, catalog, connectorId)
-    patches.push(...out.patches)
-    receiptsById.set(connectorId, {
-      id: connectorId,
+      : undefined
+    const priorConfigRaw = cfgTable.get(serverName)
+    const priorConfigRow = priorConfigRaw === undefined ? undefined : structuredClone(priorConfigRaw)
+    const priorConnectorRaw = connTable.get(serverName)
+    const priorConnectorRow = priorConnectorRaw === undefined ? undefined : structuredClone(priorConnectorRaw)
+    const priorMetaRaw = catalog.getConnectorMeta(actor.spaceId, serverName)
+    const priorMeta = priorMetaRaw === undefined ? undefined : structuredClone(priorMetaRaw)
+    const existedInCatalog = catalogRows.some(item => item.id === connectorId && item['installed'] === true)
+    const existedBefore = existing !== undefined || priorConfigRow !== undefined || priorConnectorRow !== undefined || existedInCatalog
+    byId.set(connectorId, {
+      plan,
       serverName,
+      connectorId,
       transport,
-      probed,
-      ...(toolCount === undefined ? {} : { toolCount }),
-      ...(probeError === undefined ? {} : { probeError }),
+      auth,
+      mergedEnv,
+      mergedHeaders,
+      cwd,
+      category,
+      target,
+      displayTarget,
+      mcpConfig,
       existedBefore,
+      priorEditorEntry,
+      hadUnownedEditorEntry: existing !== undefined && !owned,
+      priorConfigRow,
+      priorConnectorRow,
+      priorMeta,
     })
   }
-  return { receipts: [...receiptsById.values()], patches }
+  return [...byId.values()]
 }
 
-async function installNormalizedSkills(
+async function preflightSkills(
   env: PeopleEnv,
   actor: WorkspaceActor,
   skillRegistrar: SkillRegistrarHandle,
-  skillCatalog: SkillCatalog,
   skills: readonly NormalizedSkillPlan[],
   overrides: {
     readonly name?: string | undefined
     readonly category?: ExtensionDomainCategory | undefined
-    readonly agents?: readonly string[] | undefined
-    readonly grantAgents?: boolean | undefined
   },
-  options: NormalizerOptions,
-): Promise<{ readonly receipts: InstalledSkillReceipt[]; readonly patches: EntityPatch[] }> {
-  const { ctx, domain } = env
-  const orsusHome = resolveOrsusHomeDir(options.orsusHome)
-  const receiptsById = new Map<string, InstalledSkillReceipt>()
-  const priorSkillStates = new Map<string, InstalledSkillPriorState>()
-  const patches: EntityPatch[] = []
+  orsusHome: string,
+): Promise<PreflightSkillItem[]> {
+  if (skills.length === 0) return []
+  // Phase 1: read .disabled.json once and capture every affected target's manifest before mutating any resource.
+  const { existed: priorDisabledFileExisted, slugs: priorDisabledSet } = await readDisabledSkillOverrideState(orsusHome)
+  const skillTable = scopedTable(env.domain.table('skill'), actor.spaceId)
   const single = skills.length === 1
-  const explicitAgents = [...new Set(overrides.agents ?? [])]
+  const bySlug = new Map<string, PreflightSkillItem>()
 
   for (const rawPlan of skills) {
     const plan = (single && (overrides.name !== undefined || overrides.category !== undefined))
@@ -1787,27 +1864,289 @@ async function installNormalizedSkills(
         tags: rawPlan.tags,
         approvedBy: actor.id,
       })
-
-    // Validate disabled overrides in one read so non-ENOENT failures fail closed without an existsSync TOCTOU window.
-    const { existed: priorDisabledFileExisted, slugs: priorDisabledSet } = await readDisabledSkillOverrideState(orsusHome)
+    const prev = bySlug.get(plan.slug)
+    if (prev !== undefined) {
+      bySlug.set(plan.slug, { ...prev, plan })
+      continue
+    }
     const skillDir = canonicalSkillDir(plan.slug, orsusHome)
     const existingSkillFile = join(skillDir, 'SKILL.md')
-    const dirExistedBefore = existsSync(skillDir)
-    const hadSkillMdBefore = existsSync(existingSkillFile)
-    const priorSkillText = hadSkillMdBefore ? await readFile(existingSkillFile, 'utf8') : undefined
-    const existingRowBefore = scopedTable(domain.table('skill'), actor.spaceId).get(plan.slug)
-    const rowExistedBefore = existingRowBefore !== undefined
-    if (!priorSkillStates.has(plan.slug)) {
-      priorSkillStates.set(plan.slug, {
-        rowExisted: rowExistedBefore,
-        dirExisted: dirExistedBefore,
-        hadSkillMd: hadSkillMdBefore,
-        priorDisabledFileExisted,
-        priorDisabled: priorDisabledSet.has(plan.slug),
-        ...(rowExistedBefore || priorSkillText === undefined ? {} : { priorSkillText }),
+    let dirExistedBefore = false
+    try {
+      await lstat(skillDir)
+      dirExistedBefore = true
+    } catch (error: unknown) {
+      if (!isEnoentError(error)) throw error
+    }
+    let hadSkillMdBefore = false
+    let priorSkillText: string | undefined
+    if (dirExistedBefore) {
+      try {
+        priorSkillText = await readFile(existingSkillFile, 'utf8')
+        hadSkillMdBefore = true
+      } catch (error: unknown) {
+        if (!isEnoentError(error)) throw error
+      }
+    }
+    const rawRow = skillTable.get(plan.slug)
+    const priorRow = rawRow === undefined ? undefined : structuredClone(rawRow)
+    const rawMeta = skillRegistrar.getMeta(actor.spaceId, plan.slug)
+    const priorMeta = rawMeta === undefined ? undefined : structuredClone(rawMeta)
+    const rowState: 'absent' | 'trashed' | 'active' = priorRow === undefined
+      ? 'absent'
+      : priorRow.trashed === true ? 'trashed' : 'active'
+    bySlug.set(plan.slug, {
+      plan,
+      skillDir,
+      existingSkillFile,
+      dirExistedBefore,
+      hadSkillMdBefore,
+      priorSkillText,
+      priorRow,
+      priorMeta,
+      rowState,
+      priorDisabledFileExisted,
+      priorDisabled: priorDisabledSet.has(plan.slug),
+    })
+  }
+  return [...bySlug.values()]
+}
+
+async function installNormalizedMcpServers(
+  env: PeopleEnv,
+  actor: WorkspaceActor,
+  catalog: Catalog,
+  servers: readonly PreflightMcpItem[],
+  overrides: {
+    readonly grantAgents?: boolean | undefined
+  },
+  rollbackSteps: RollbackStep[],
+): Promise<{ readonly receipts: InstalledMcpServerReceipt[]; readonly patches: EntityPatch[] }> {
+  const { ctx, domain } = env
+  const receipts: InstalledMcpServerReceipt[] = []
+  const patches: EntityPatch[] = []
+  const editor = readConfigEditor(ctx)
+  const runtime = ctx.get('mcpResources')
+
+  for (const item of servers) {
+    const { serverName, connectorId, transport, auth, mergedEnv, mergedHeaders, cwd, category, displayTarget, mcpConfig, plan } = item
+    const addedEntryId = mcpEntryId(serverName)
+    let addedEntry = false
+    let pushedUndo = false
+    const registerConnectorUndo = (): void => {
+      if (pushedUndo) return
+      pushedUndo = true
+      rollbackSteps.push({
+        id: connectorId,
+        run: async () => {
+          if (editor !== undefined) {
+            if (addedEntry) {
+              const currentEntry = editor.entries().find(entry => entry.options.id === addedEntryId)
+              if (currentEntry !== undefined) await translate(() => editor.removeEntry(currentEntry.options.id))
+            }
+            if (!item.hadUnownedEditorEntry && item.priorEditorEntry !== undefined) {
+              const prior = item.priorEditorEntry
+              await translate(() => editor.addEntry(prior))
+            }
+          }
+          if (item.priorMeta !== undefined) catalog.setConnectorMeta(actor.spaceId, serverName, item.priorMeta)
+          else catalog.clearConnectorMeta(actor.spaceId, serverName)
+          await domain.transaction((tx) => {
+            const cfgTx = scopedTxTable(tx.table('connector_config'), actor.spaceId)
+            if (item.priorConfigRow !== undefined) cfgTx.put(serverName, item.priorConfigRow)
+            else cfgTx.delete(serverName)
+            const connTx = scopedTxTable(tx.table('connector'), actor.spaceId)
+            if (item.priorConnectorRow !== undefined) connTx.put(serverName, item.priorConnectorRow)
+            else connTx.delete(serverName)
+          })
+          await pluginOutcome(env, actor, catalog, connectorId)
+        },
       })
     }
-    const prior = priorSkillStates.get(plan.slug) as InstalledSkillPriorState
+
+    if (editor !== undefined) {
+      const existing = findMcpEntry(editor, serverName)
+      if (existing !== undefined) {
+        const owned = editor.describe?.(existing).profileOwned ?? true
+        if (owned) {
+          await translate(() => editor.removeEntry(existing.options.id))
+          registerConnectorUndo()
+        } else if (existing.options.id === addedEntryId) {
+          throw invalid('plugin.entry-unowned', { id: connectorId })
+        }
+      }
+      await translate(() => editor.addEntry({ id: addedEntryId, name: MCP_CLIENT_PLUGIN, config: mcpConfig }))
+      addedEntry = true
+      registerConnectorUndo()
+    }
+
+    catalog.setConnectorMeta(actor.spaceId, serverName, {
+      category,
+      tags: deriveExtensionTags({ id: serverName, category, group: 'connector', transport, keywords: ['mcp', ...plan.tags] }),
+      ...(Object.keys(mergedEnv).length === 0 ? {} : { env: mergedEnv }),
+      ...(cwd === undefined ? {} : { cwd }),
+      ...(Object.keys(mergedHeaders).length === 0 ? {} : { headers: mergedHeaders }),
+    })
+    registerConnectorUndo()
+
+    await domain.transaction((tx) => {
+      scopedTxTable(tx.table('connector_config'), actor.spaceId).put(serverName, {
+        spaceId: actor.spaceId,
+        name: serverName,
+        auth,
+        target: displayTarget,
+        enabled: true,
+        updatedAt: Date.now(),
+      })
+    })
+    registerConnectorUndo()
+
+    let probed = false
+    let toolCount: number | undefined
+    let probeError: string | undefined
+    if (runtime !== undefined && typeof runtime.test === 'function') {
+      try {
+        const probeRes: unknown = await runtime.test(mcpConfig)
+        probed = true
+        if (isRecord(probeRes) && probeRes['ok'] === true && Array.isArray(probeRes['tools'])) {
+          toolCount = probeRes['tools'].length
+        } else if (isRecord(probeRes) && typeof probeRes['error'] === 'string') {
+          probeError = probeRes['error']
+        }
+      } catch (error) {
+        probed = true
+        probeError = error instanceof Error ? error.message : String(error)
+      }
+    }
+
+    if (overrides.grantAgents !== false) {
+      const granted = await grantMcpServerToActiveResidents(
+        env,
+        actor,
+        serverName,
+        catalog,
+        (residentId, undo) => { rollbackSteps.push({ id: `${connectorId}:charter:${residentId}`, run: undo }) },
+      )
+      patches.push(...granted)
+    }
+    const out = await pluginOutcome(env, actor, catalog, connectorId)
+    patches.push(...out.patches)
+    receipts.push({
+      id: connectorId,
+      serverName,
+      transport,
+      probed,
+      ...(toolCount === undefined ? {} : { toolCount }),
+      ...(probeError === undefined ? {} : { probeError }),
+      existedBefore: item.existedBefore,
+    })
+  }
+  return { receipts, patches }
+}
+
+async function installNormalizedSkills(
+  env: PeopleEnv,
+  actor: WorkspaceActor,
+  skillRegistrar: SkillRegistrarHandle,
+  skillCatalog: SkillCatalog,
+  skills: readonly PreflightSkillItem[],
+  overrides: {
+    readonly agents?: readonly string[] | undefined
+    readonly grantAgents?: boolean | undefined
+  },
+  orsusHome: string,
+  rollbackSteps: RollbackStep[],
+): Promise<{ readonly receipts: InstalledSkillReceipt[]; readonly patches: EntityPatch[] }> {
+  const { ctx, domain } = env
+  const receipts: InstalledSkillReceipt[] = []
+  const patches: EntityPatch[] = []
+  const explicitAgents = [...new Set(overrides.agents ?? [])]
+
+  for (const item of skills) {
+    const { plan, skillDir, existingSkillFile, dirExistedBefore, hadSkillMdBefore, priorSkillText, priorRow, priorMeta } = item
+    const prior: InstalledSkillPriorState = {
+      rowExisted: priorRow !== undefined,
+      rowState: item.rowState,
+      dirExisted: dirExistedBefore,
+      hadSkillMd: hadSkillMdBefore,
+      priorDisabledFileExisted: item.priorDisabledFileExisted,
+      priorDisabled: item.priorDisabled,
+      ...(priorRow !== undefined || priorSkillText === undefined ? {} : { priorSkillText }),
+    }
+    let pushedUndo = false
+    const registerSkillUndo = (skillPath: string): void => {
+      if (pushedUndo) return
+      pushedUndo = true
+      rollbackSteps.push({
+        id: plan.slug,
+        run: async () => {
+          const emitter = ctx as { emit(name: string, ...args: unknown[]): void }
+          // Restore override membership BEFORE restoring any manifest so a disabled skill is never republished.
+          let overrideErr: unknown
+          try {
+            await writeDisabledSkillOverride(plan.slug, item.priorDisabled, orsusHome)
+          } catch (error: unknown) {
+            overrideErr = error
+          }
+          let unresolvedError: Error | undefined
+          if (overrideErr !== undefined && item.priorDisabled) {
+            // Preserve prior SKILL.md bytes inside the verified staging root and remove active manifest fail-closed.
+            const backupNote = hadSkillMdBefore && priorSkillText !== undefined
+              ? await stashUnrestoredSkillManifest(orsusHome, plan.slug, priorSkillText)
+              : ''
+            let rmNote = ''
+            try {
+              await rm(skillPath, { force: true })
+            } catch (rmErr: unknown) {
+              rmNote = ` (failed to remove active manifest: ${formatUnknownError(rmErr)})`
+            }
+            unresolvedError = new Error(
+              `Failed to restore disabled override for "${plan.slug}": ${formatUnknownError(overrideErr)}${backupNote}${rmNote}`,
+              { cause: overrideErr },
+            )
+          } else {
+            if (overrideErr !== undefined) {
+              unresolvedError = new Error(
+                `Failed to restore disabled override for "${plan.slug}": ${formatUnknownError(overrideErr)}`,
+                { cause: overrideErr },
+              )
+            }
+            try {
+              await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
+            } catch (fileErr: unknown) {
+              unresolvedError ??= new Error(
+                `Failed to restore manifest for "${plan.slug}": ${formatUnknownError(fileErr)}`,
+                { cause: fileErr },
+              )
+            }
+          }
+          // Always revert DB row, transient metadata, registrar sync, and catalogs so skill cannot stay live.
+          if (priorRow !== undefined) {
+            const restoredRow = (overrideErr !== undefined && item.priorDisabled)
+              ? { ...priorRow, on: false }
+              : priorRow
+            await domain.transaction((tx) => {
+              scopedTxTable(tx.table('skill'), actor.spaceId).put(plan.slug, restoredRow)
+            })
+            await bump(domain, actor.spaceId, SKILL_KIND, plan.slug)
+            if (priorMeta !== undefined) skillRegistrar.setMeta(actor.spaceId, plan.slug, priorMeta)
+            else skillRegistrar.clearMeta(actor.spaceId, plan.slug)
+            skillRegistrar.sync(actor.spaceId, plan.slug)
+          } else {
+            await domain.transaction((tx) => {
+              scopedTxTable(tx.table('skill'), actor.spaceId).delete(plan.slug)
+            })
+            skillRegistrar.clearMeta(actor.spaceId, plan.slug)
+            skillRegistrar.sync(actor.spaceId, plan.slug)
+          }
+          emitter.emit('skill-filesystem/reload', skillPath)
+          emitter.emit('skill-filesystem/reload', disabledOverridesPath(orsusHome))
+          await skillCatalog.refresh()
+          if (unresolvedError !== undefined) throw unresolvedError
+        },
+      })
+    }
+
     const written = await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
@@ -1820,13 +2159,8 @@ async function installNormalizedSkills(
       approvedBy: actor.id,
     }, orsusHome)
     const skillPath = written.path
-    try {
-      // Atomic locked override update leaves .disabled.json untouched on failure; roll back only SKILL.md.
-      await writeDisabledSkillOverride(plan.slug, false, orsusHome)
-    } catch (error: unknown) {
-      await rollbackWrittenSkillFile(skillDir, existingSkillFile, dirExistedBefore, priorSkillText)
-      throw error
-    }
+    registerSkillUndo(skillPath)
+    await writeDisabledSkillOverride(plan.slug, false, orsusHome)
 
     // Notify local filesystem skill providers immediately so both Work Sessions and Residents observe the new skill without waiting.
     const emitter = ctx as { emit(name: string, ...args: unknown[]): void }
@@ -1865,31 +2199,45 @@ async function installNormalizedSkills(
 
     if (explicitAgents.length > 0) {
       for (const agentId of explicitAgents) {
-        await syncSkillToResidentCharter(env, actor, agentId, plan.slug, true)
+        await syncSkillToResidentCharter(
+          env,
+          actor,
+          agentId,
+          plan.slug,
+          true,
+          (undo) => { rollbackSteps.push({ id: `${plan.slug}:charter:${agentId}`, run: undo }) },
+        )
       }
     } else if (overrides.grantAgents !== false) {
       for (const resident of ctx.residents.list()) {
         if (resident.state !== 'active' || resident.charter.personaPage.spaceId !== actor.spaceId) continue
         if (resident.charter.capabilities !== undefined) {
-          await syncSkillToResidentCharter(env, actor, resident.id, plan.slug, true)
+          await syncSkillToResidentCharter(
+            env,
+            actor,
+            resident.id,
+            plan.slug,
+            true,
+            (undo) => { rollbackSteps.push({ id: `${plan.slug}:charter:${resident.id}`, run: undo }) },
+          )
         }
       }
     }
 
     const entity: WorkspaceEntity = skillRegistrar.entityOf(actor.spaceId, plan.slug, record)
     patches.push(putPatch(SKILL_KIND, entity))
-    receiptsById.set(plan.slug, {
+    receipts.push({
       id: plan.slug,
       slug: plan.slug,
       path: skillPath,
       digest: plan.digest,
-      existedBefore: prior.rowExisted,
+      existedBefore: item.rowState === 'active',
       prior,
     })
   }
 
   await skillCatalog.refresh()
-  return { receipts: [...receiptsById.values()], patches }
+  return { receipts, patches }
 }
 
 /**
@@ -1914,6 +2262,26 @@ export async function installUniversalExtension(
   options: NormalizerOptions = {},
 ): Promise<{ readonly result: UniversalInstallResult; readonly patches: EntityPatch[] }> {
   const inspected = await inspectInternetExtension(input.source, options)
+  const orsusHome = resolveOrsusHomeDir(options.orsusHome)
+  // Phase 1: preflight every affected bundle, connector, and skill before the first mutation.
+  const preflightMcp = inspected.mcpServers.length > 0
+    ? preflightMcpServers(env, actor, catalog, inspected.mcpServers, input)
+    : []
+  const preflightSkillItems = inspected.skills.length > 0
+    ? await preflightSkills(env, actor, skillRegistrar, inspected.skills, input, orsusHome)
+    : []
+
+  const pm = inspected.track === 'orsus-bundle' ? env.ctx.get('pluginManager') : undefined
+  if (inspected.track === 'orsus-bundle' && pm === undefined) throw invalid('plugin.manager-absent')
+  const priorBundles = new Map<string, boolean>()
+  if (pm !== undefined && typeof pm.listBundles === 'function') {
+    for (const bundle of await pm.listBundles()) {
+      if (bundle.installed) priorBundles.set(bundle.name, bundle.enabled)
+    }
+  }
+
+  // Phase 2: mutate incrementally with an operation-owned reverse undo journal.
+  const rollbackSteps: RollbackStep[] = []
   const patches: EntityPatch[] = []
   const installedBundles: string[] = []
   const bundleChangesById = new Map<string, InstalledBundleChange>()
@@ -1921,47 +2289,66 @@ export async function installUniversalExtension(
   let installedSkills: InstalledSkillReceipt[] = []
   const warnings = [...inspected.warnings]
 
-  if (inspected.track === 'orsus-bundle') {
-    const pm = env.ctx.get('pluginManager')
-    if (pm === undefined) throw invalid('plugin.manager-absent')
-    const priorBundles = new Set<string>()
-    if (typeof pm.listBundles === 'function') {
-      for (const bundle of await pm.listBundles()) {
-        if (bundle.installed) priorBundles.add(bundle.name)
+  try {
+    if (inspected.track === 'orsus-bundle' && pm !== undefined) {
+      const spec = inspected.bundleSpec ?? inspected.source
+      const change = await translate(() => pm.installBundle(spec))
+      if (change.pendingBuilds !== undefined && change.pendingBuilds.length > 0) {
+        throw invalid('plugin.builds-pending', { target: inspected.name, builds: change.pendingBuilds.join(',') })
       }
+      if (change.application === 'failed' || change.application === 'cancelled' || change.error !== undefined) {
+        throw invalid('plugin.change-failed', { target: inspected.name, detail: change.error?.code ?? change.application })
+      }
+      const finalId = change.bundle ?? inspected.name
+      const priorEnabled = priorBundles.get(finalId)
+      if (!bundleChangesById.has(finalId)) {
+        installedBundles.push(finalId)
+        bundleChangesById.set(finalId, { id: finalId, existedBefore: priorEnabled !== undefined })
+        rollbackSteps.push({
+          id: finalId,
+          run: async () => {
+            if (priorEnabled === undefined) await translate(() => pm.removeBundle(finalId))
+            else await translate(() => pm.setBundleEnabled(finalId, priorEnabled))
+            await pluginOutcome(env, actor, catalog, finalId)
+          },
+        })
+      }
+      const out = await pluginOutcome(env, actor, catalog, finalId)
+      patches.push(...out.patches)
     }
-    const spec = inspected.bundleSpec ?? inspected.source
-    const change = await translate(() => pm.installBundle(spec))
-    if (change.pendingBuilds !== undefined && change.pendingBuilds.length > 0) {
-      throw invalid('plugin.builds-pending', { target: inspected.name, builds: change.pendingBuilds.join(',') })
+
+    if (preflightMcp.length > 0) {
+      const mcp = await installNormalizedMcpServers(env, actor, catalog, preflightMcp, input, rollbackSteps)
+      installedMcpServers = mcp.receipts
+      patches.push(...mcp.patches)
     }
-    if (change.application === 'failed' || change.application === 'cancelled' || change.error !== undefined) {
-      throw invalid('plugin.change-failed', { target: inspected.name, detail: change.error?.code ?? change.application })
+
+    if (preflightSkillItems.length > 0) {
+      const sk = await installNormalizedSkills(
+        env, actor, skillRegistrar, skillCatalog, preflightSkillItems, input, orsusHome, rollbackSteps,
+      )
+      installedSkills = sk.receipts
+      patches.push(...sk.patches)
     }
-    const finalId = change.bundle ?? inspected.name
-    if (!bundleChangesById.has(finalId)) {
-      installedBundles.push(finalId)
-      bundleChangesById.set(finalId, { id: finalId, existedBefore: priorBundles.has(finalId) })
+
+    if (installedBundles.length === 0 && installedMcpServers.length === 0 && installedSkills.length === 0) {
+      throw invalid('extension.empty-import', { detail: `Nothing installable was found in ${inspected.name}.` })
     }
-    const out = await pluginOutcome(env, actor, catalog, finalId)
-    patches.push(...out.patches)
+  } catch (error: unknown) {
+    const failures = await runRollbackSteps(rollbackSteps)
+    if (failures.length > 0) {
+      const unresolved = failures.map(item => `${item.id} (${item.error})`).join('; ')
+      throw new Error(
+        `${error instanceof Error ? error.message : String(error)}; rollback unresolved for: ${unresolved}`,
+        { cause: error },
+      )
+    }
+    throw error
   }
 
-  if (inspected.mcpServers.length > 0) {
-    const mcp = await installNormalizedMcpServers(env, actor, catalog, inspected.mcpServers, input)
-    installedMcpServers = mcp.receipts
-    patches.push(...mcp.patches)
-  }
-
-  if (inspected.skills.length > 0) {
-    const sk = await installNormalizedSkills(env, actor, skillRegistrar, skillCatalog, inspected.skills, input, options)
-    installedSkills = sk.receipts
-    patches.push(...sk.patches)
-  }
-
-  if (installedBundles.length === 0 && installedMcpServers.length === 0 && installedSkills.length === 0) {
-    throw invalid('extension.empty-import', { detail: `Nothing installable was found in ${inspected.name}.` })
-  }
+  const rollbackToken = rollbackSteps.length > 0
+    ? registerExtensionRollback(() => runRollbackSteps(rollbackSteps))
+    : undefined
 
   return {
     result: {
@@ -1971,6 +2358,7 @@ export async function installUniversalExtension(
       installedMcpServers,
       installedSkills,
       warnings,
+      ...(rollbackToken === undefined ? {} : { rollbackToken }),
     },
     patches,
   }
@@ -2083,18 +2471,31 @@ export function registerExtensionNormalizer(
           text: { key: 'people.plugin-installed', params: { name: label } },
           ask: { key: 'people.plugin-install-ask', params: { name: label } },
           async apply() {
-            const { receipts, patches } = await installNormalizedMcpServers(env, actor, catalog, parsed, {
-              category: input.category,
-              grantAgents: input.grantAgents,
-            })
+            const preflightMcp = preflightMcpServers(env, actor, catalog, parsed, { category: input.category })
+            const rollbackSteps: RollbackStep[] = []
+            let mcp: { readonly receipts: InstalledMcpServerReceipt[]; readonly patches: EntityPatch[] }
+            try {
+              mcp = await installNormalizedMcpServers(env, actor, catalog, preflightMcp, { grantAgents: input.grantAgents }, rollbackSteps)
+            } catch (error: unknown) {
+              const failures = await runRollbackSteps(rollbackSteps)
+              if (failures.length > 0) {
+                const unresolved = failures.map(item => `${item.id} (${item.error})`).join('; ')
+                throw new Error(`${formatUnknownError(error)}; rollback unresolved for: ${unresolved}`, { cause: error })
+              }
+              throw error
+            }
+            const rollbackToken = rollbackSteps.length > 0
+              ? registerExtensionRollback(() => runRollbackSteps(rollbackSteps))
+              : undefined
             const result: UniversalInstallResult = {
               track: 'mcp-server',
               installedBundles: [],
-              installedMcpServers: receipts,
+              installedMcpServers: mcp.receipts,
               installedSkills: [],
               warnings: [],
+              ...(rollbackToken === undefined ? {} : { rollbackToken }),
             }
-            return { value: JSON.parse(JSON.stringify(result)) as JsonValue, patches }
+            return { value: JSON.parse(JSON.stringify(result)) as JsonValue, patches: mcp.patches }
           },
         }
       },

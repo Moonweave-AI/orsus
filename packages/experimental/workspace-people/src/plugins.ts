@@ -1691,6 +1691,7 @@ function approverPrincipalFor(env: PeopleEnv, actor: WorkspaceActor): string | u
  * @param actor - human or agent actor triggering the MCP server installation.
  * @param serverName - validated MCP server namespace (without `mcp:` prefix).
  * @param catalog - live plugin catalog used to project updated person entities.
+ * @param onAmended - optional callback receiving an undo thunk for each resident charter amended.
  * @returns workspace entity patches for each amended Resident.
  */
 export async function grantMcpServerToActiveResidents(
@@ -1698,6 +1699,7 @@ export async function grantMcpServerToActiveResidents(
   actor: WorkspaceActor,
   serverName: string,
   catalog: Catalog,
+  onAmended?: (residentId: string, undo: () => Promise<void>) => void,
 ): Promise<EntityPatch[]> {
   const { ctx, domain, inFlightPersons } = env
   if (typeof ctx.residents.amendCharter !== 'function') return []
@@ -1715,6 +1717,10 @@ export async function grantMcpServerToActiveResidents(
       const currentCaps = current.charter.capabilities
       const currentPerms = resolvePluginPermissions(currentCaps)
       if (currentCaps.mcpServers.includes(serverName) && currentPerms[pluginKey] !== undefined) return
+      const hadMcpServer = currentCaps.mcpServers.includes(serverName)
+      const hadExplicitPerm = currentCaps.pluginPermissions !== undefined
+        && Object.hasOwn(currentCaps.pluginPermissions, pluginKey)
+      const priorExplicitPerm = hadExplicitPerm ? currentCaps.pluginPermissions[pluginKey] : undefined
       const level: PluginPermission = current.charter.autonomy['workforce'] >= 3 ? 'write' : 'ask'
       const nextMcpServers = [...new Set([...currentCaps.mcpServers, serverName])]
       const nextPluginPermissions: Record<string, PluginPermission> = { ...currentPerms, [pluginKey]: level }
@@ -1726,6 +1732,47 @@ export async function grantMcpServerToActiveResidents(
         },
       }, approverId)
       await bump(domain, actor.spaceId, PERSON_KIND, current.id)
+      const targetResidentId = current.id
+      if (onAmended !== undefined) {
+        onAmended(targetResidentId, async () => {
+          await withInFlightPerson(inFlightPersons, actor.spaceId, targetResidentId, async () => {
+            const latest = ctx.residents.get(ResidentId(targetResidentId))
+            if (latest === undefined || latest.state === 'archived' || latest.charter.personaPage.spaceId !== actor.spaceId) {
+              return
+            }
+            const latestCaps = latest.charter.capabilities
+            if (latestCaps === undefined) return
+            const revertedMcpServers = hadMcpServer
+              ? [...latestCaps.mcpServers]
+              : latestCaps.mcpServers.filter(item => item !== serverName)
+            const revertedPerms: Record<string, PluginPermission> = { ...resolvePluginPermissions(latestCaps) }
+            let nextPerms: Record<string, PluginPermission> = revertedPerms
+            let permsChanged = false
+            if (hadExplicitPerm && priorExplicitPerm !== undefined) {
+              if (revertedPerms[pluginKey] !== priorExplicitPerm) {
+                nextPerms = { ...revertedPerms, [pluginKey]: priorExplicitPerm }
+                permsChanged = true
+              }
+            } else if (pluginKey in revertedPerms) {
+              nextPerms = Object.fromEntries(
+                Object.entries(revertedPerms).filter(([key]) => key !== pluginKey),
+              )
+              permsChanged = true
+            }
+            const mcpChanged = revertedMcpServers.length !== latestCaps.mcpServers.length
+              || revertedMcpServers.some((item, index) => item !== latestCaps.mcpServers[index])
+            if (!mcpChanged && !permsChanged) return
+            await amendWithApproval(ctx, latest, actor, {
+              capabilities: {
+                ...latestCaps,
+                mcpServers: revertedMcpServers,
+                pluginPermissions: nextPerms,
+              },
+            }, approverId)
+            await bump(domain, actor.spaceId, PERSON_KIND, latest.id)
+          })
+        })
+      }
       const updated = personEntity(ctx, domain, current.id, actor.spaceId, catalog)
       if (updated !== undefined) patches.push(putPatch(PERSON_KIND, updated))
     })

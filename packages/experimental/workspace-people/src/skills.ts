@@ -152,6 +152,45 @@ async function matchesCommittedDirectory(candidatePath: string, dev: string, ino
     && entryStat.ino.toString() === ino
 }
 
+async function ensureAndVerifyStagingRoot(homeDir: string, stagingRoot: string): Promise<VerifiedStagingRoot | undefined> {
+  try {
+    await lstat(stagingRoot)
+  } catch (error: unknown) {
+    if (!isEnoentError(error)) return undefined
+    await mkdir(stagingRoot, { recursive: true })
+  }
+  return await verifyStagingRoot(homeDir, stagingRoot)
+}
+
+/**
+ * Preserve an unreadable/unrestorable skill manifest inside the verified staging root outside `skills/`.
+ * Never throws: returns a status suffix describing either the saved backup path or why backup failed.
+ * @param homeDir - resolved Orsus home directory.
+ * @param skillSlug - skill identifier used for the backup filename.
+ * @param priorText - original `SKILL.md` contents captured before installation.
+ * @returns human-readable parenthetical note for inclusion in the unresolved-rollback error message.
+ */
+export async function stashUnrestoredSkillManifest(
+  homeDir: string,
+  skillSlug: string,
+  priorText: string | undefined,
+): Promise<string> {
+  if (priorText === undefined) return ''
+  try {
+    const stagingRoot = join(homeDir, TRASH_STAGING_DIRNAME)
+    const verified = await ensureAndVerifyStagingRoot(homeDir, stagingRoot)
+    if (verified === undefined) {
+      return ` (backup skipped: staging root "${stagingRoot}" is not a real directory contained within "${homeDir}")`
+    }
+    const holdFile = join(stagingRoot, `.rollback-unrestored-${skillSlug}-${randomUUID()}.md`)
+    await writeFile(holdFile, priorText, 'utf8')
+    return ` (original manifest preserved at ${holdFile})`
+  } catch (backupErr: unknown) {
+    const msg = backupErr instanceof Error ? backupErr.message : String(backupErr)
+    return ` (backup failed: ${msg})`
+  }
+}
+
 async function verifyStagingRoot(homeDir: string, stagingRoot: string): Promise<VerifiedStagingRoot | undefined> {
   try {
     const stat = await lstat(stagingRoot, { bigint: true })
@@ -309,6 +348,8 @@ export interface SkillRegistrarHandle {
   sync(spaceId: string, id: string): void
   /** Store supplementary metadata hints for one skill (disk `SKILL.md` remains authoritative when present). */
   setMeta(spaceId: string, id: string, meta: SkillRuntimeMeta): void
+  /** Clear any in-memory supplementary metadata hints stored for one skill. */
+  clearMeta(spaceId: string, id: string): void
   /** Read metadata for one skill from canonical disk `SKILL.md` first, falling back to any in-memory hint. */
   getMeta(spaceId: string, id: string): SkillRuntimeMeta | undefined
   /** Build a full `WorkspaceEntity` for one stored skill row with category, tags, and unclipped body. */
@@ -398,13 +439,14 @@ function parseDisabledList(raw: string): Set<string> {
  */
 export function readDisabledSkillOverrides(orsusHome?: string): Set<string> {
   const path = disabledOverridesPath(orsusHome)
-  if (!existsSync(path)) return new Set<string>()
+  let raw: string
   try {
-    return parseDisabledList(readFileSync(path, 'utf8'))
-  } catch (_error: unknown) {
-    // Missing or unreadable override file defaults to no overrides.
-    return new Set<string>()
+    raw = readFileSync(path, 'utf8')
+  } catch (error: unknown) {
+    if (isEnoentError(error)) return new Set<string>()
+    throw error
   }
+  return parseDisabledList(raw)
 }
 
 function parseDisabledListStrict(raw: string, path: string): Set<string> {
@@ -862,6 +904,7 @@ function approverIdFor(env: PeopleEnv, actor: WorkspaceActor): string | undefine
  * @param agentId - target Resident id.
  * @param skillName - kebab-case skill name in `ctx.skills`.
  * @param assign - true to add the skill, false to remove it.
+ * @param onAmended - optional callback receiving an undo thunk that reverts the exact charter amendment performed.
  * @returns true when the resident charter was amended.
  */
 export async function syncSkillToResidentCharter(
@@ -870,6 +913,7 @@ export async function syncSkillToResidentCharter(
   agentId: string,
   skillName: string,
   assign: boolean,
+  onAmended?: (undo: () => Promise<void>) => void,
 ): Promise<boolean> {
   const { ctx, domain, inFlightPersons } = env
   if (typeof ctx.residents.amendCharter !== 'function') return false
@@ -883,6 +927,11 @@ export async function syncSkillToResidentCharter(
     }
     const caps = current.charter.capabilities
     if (caps === undefined) return
+    const hadSkill = caps.skills.includes(skillName)
+    const hadSkillPlugin = caps.plugins.includes(SKILL_PLUGIN_ID)
+    const hadExplicitSkillPerm = caps.pluginPermissions !== undefined
+      && Object.hasOwn(caps.pluginPermissions, SKILL_PLUGIN_ID)
+    const priorExplicitSkillPerm = hadExplicitSkillPerm ? caps.pluginPermissions[SKILL_PLUGIN_ID] : undefined
     const nextSkills = assign
       ? [...new Set([...caps.skills, skillName])]
       : caps.skills.filter(existing => existing !== skillName)
@@ -905,6 +954,58 @@ export async function syncSkillToResidentCharter(
     }, approverId)
     await bump(domain, actor.spaceId, PERSON_KIND, current.id)
     amended = true
+    if (onAmended !== undefined) {
+      onAmended(async () => {
+        await withInFlightPerson(inFlightPersons, actor.spaceId, agentId, async () => {
+          const latest = ctx.residents.get(ResidentId(agentId))
+          if (latest === undefined || latest.state === 'archived' || latest.charter.personaPage.spaceId !== actor.spaceId) {
+            return
+          }
+          const latestCaps = latest.charter.capabilities
+          if (latestCaps === undefined) return
+          const revertedSkills = assign
+            ? (hadSkill ? [...latestCaps.skills] : latestCaps.skills.filter(item => item !== skillName))
+            : (hadSkill ? [...new Set([...latestCaps.skills, skillName])] : [...latestCaps.skills])
+          const revertedPlugins = [...latestCaps.plugins]
+          const revertedPerms: Record<string, PluginPermission> = { ...resolvePluginPermissions(latestCaps) }
+          let nextPerms: Record<string, PluginPermission> = revertedPerms
+          let pluginsChanged = false
+          if (needsSkillPlugin && revertedSkills.length === 0) {
+            if (!hadSkillPlugin) {
+              const filtered = revertedPlugins.filter(item => item !== SKILL_PLUGIN_ID)
+              if (filtered.length !== revertedPlugins.length) {
+                revertedPlugins.length = 0
+                revertedPlugins.push(...filtered)
+                pluginsChanged = true
+              }
+            }
+            if (hadExplicitSkillPerm && priorExplicitSkillPerm !== undefined) {
+              if (revertedPerms[SKILL_PLUGIN_ID] !== priorExplicitSkillPerm) {
+                nextPerms = { ...revertedPerms, [SKILL_PLUGIN_ID]: priorExplicitSkillPerm }
+                pluginsChanged = true
+              }
+            } else if (SKILL_PLUGIN_ID in revertedPerms) {
+              nextPerms = Object.fromEntries(
+                Object.entries(revertedPerms).filter(([key]) => key !== SKILL_PLUGIN_ID),
+              )
+              pluginsChanged = true
+            }
+          }
+          const revertedSkillsChanged = revertedSkills.length !== latestCaps.skills.length
+            || revertedSkills.some((item, index) => item !== latestCaps.skills[index])
+          if (!revertedSkillsChanged && !pluginsChanged) return
+          await amendWithApproval(ctx, latest, actor, {
+            capabilities: {
+              ...latestCaps,
+              skills: revertedSkills,
+              plugins: revertedPlugins,
+              pluginPermissions: nextPerms,
+            },
+          }, approverId)
+          await bump(domain, actor.spaceId, PERSON_KIND, latest.id)
+        })
+      })
+    }
   })
   return amended
 }
@@ -924,6 +1025,9 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   const setMeta = (spaceId: string, id: string, meta: SkillRuntimeMeta): void => {
     const key = scopedKey(spaceId, id)
     transientHints.set(key, { ...transientHints.get(key), ...meta })
+  }
+  const clearMeta = (spaceId: string, id: string): void => {
+    transientHints.delete(scopedKey(spaceId, id))
   }
   const sync = (spaceId: string, id: string): void => {
     const physicalKey = scopedKey(spaceId, id)
@@ -954,6 +1058,7 @@ export function createSkillRegistrar(env: PeopleEnv): SkillRegistrarHandle {
   return {
     sync,
     setMeta,
+    clearMeta,
     getMeta,
     entityOf: (spaceId, id, row) => entityOf(domain, spaceId, id, row, transientHints.get(scopedKey(spaceId, id))),
     dispose: () => {
