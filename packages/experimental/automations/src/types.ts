@@ -215,7 +215,7 @@ export interface AutomationRule {
   readonly overlap?: OverlapPolicy | undefined
   /** Optional linked project id stored with the rule. */
   readonly project?: string | undefined
-  /** Whether to alert on failure (absent defaults to `true` in workspace views). */
+  /** Whether to post failure alerts to Human Inbox (`false` suppresses them; absent defaults to `true`). */
   readonly notify?: boolean | undefined
   /** Epoch milliseconds. */
   readonly createdAt: number
@@ -245,7 +245,7 @@ export interface NewAutomationRule {
   readonly overlap?: OverlapPolicy | undefined
   /** Optional linked project id stored with the rule. */
   readonly project?: string | undefined
-  /** Whether to alert on failure; absent defaults to `true` in workspace views. */
+  /** Whether to post failure alerts to Human Inbox (`false` suppresses them; absent defaults to `true`). */
   readonly notify?: boolean | undefined
 }
 

@@ -1835,6 +1835,45 @@ describe('failed runs reach the authorizer\'s Inbox', () => {
     expect(h.engine.runs()[0]?.outcome).toBe('failed')
     await h.engine.close()
   })
+
+  it('suppresses live and startup-recovery failure alerts when notify is false while recording runs and notify actions', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', broken)
+    const rule = await createRule(h, {
+      actions: [{ kind: 'notify', to: [ada], text: 'explicit notice' }, http],
+      name: 'Quiet rule',
+      notify: false,
+    }, true)
+    await h.engine.ingest(event())
+    expect(h.engine.runs()[0]?.outcome).toBe('partial')
+    expect(h.engine.runs()[0]?.receipts.map(receipt => receipt.status)).toEqual(['done', 'failed'])
+    expect(h.inbox.alerts).toEqual([])
+    expect([...h.inbox.items.values()].filter(item => item.kind !== 'alert')).toHaveLength(1)
+
+    const run = h.engine.runs()[0]
+    if (run === undefined) throw new Error('no run')
+    await h.runDomain.table('runs').put(run.id, { ...run, outcome: 'running', receipts: [] })
+    await h.engine.recover()
+    expect(h.engine.runs()[0]?.outcome).toBe('failed')
+    expect(h.inbox.alerts).toEqual([])
+
+    // Updating notify from false to true restores failure alerting.
+    await h.engine.update(rule.id, { notify: true }, { principal: ada, approveExternal: true }, rule.revision)
+    await h.engine.ingest({ ...event(), id: 'after-reenable' })
+    expect(h.inbox.alerts).toHaveLength(1)
+    expect(h.inbox.alerts[0]?.title).toBe('Quiet rule')
+    await h.engine.close()
+  })
+
+  it('still alerts on failure for notify: true and legacy rules with notify omitted', async () => {
+    const h = await bootEngine()
+    h.engine.registerExecutor('http', broken)
+    await createRule(h, { actions: [http], name: 'Explicit true', notify: true }, true)
+    await createRule(h, { actions: [http], name: 'Legacy omitted' }, true)
+    await h.engine.ingest(event())
+    expect(h.inbox.alerts.map(alert => alert.title).sort()).toEqual(['Explicit true', 'Legacy omitted'])
+    await h.engine.close()
+  })
 })
 
 describe('a failed run whose rule was deleted', () => {

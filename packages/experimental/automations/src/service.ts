@@ -700,16 +700,17 @@ export class AutomationsEngine implements AutomationsService {
   }
 
   /**
-   * Tell the rule's authorizer about a run with a failed action. Failures share an alert only while it is open and
-   * they have the same rule revision, start window and cause. A failure after the member resolved that alert posts the
-   * next generation. The alert carries the rule name as its title and the first run's recorded diagnostics as its body;
-   * the run history keeps every later run. A refused alert is reported and leaves the stored run unchanged.
+   * Tell the rule's authorizer about a run with a failed action unless `rule.notify === false`. Failures share an alert
+   * only while it is open and they have the same rule revision, start window and cause. A failure after the member
+   * resolved that alert posts the next generation. The alert carries the rule name as its title and the first run's
+   * recorded diagnostics as its body; the run history keeps every later run. A refused alert is reported and leaves
+   * the stored run unchanged.
    */
   private async alertFailure(run: AutomationRun): Promise<void> {
     const failed = run.receipts.filter(receipt => receipt.status === 'failed')
     if (run.outcome === 'running' || (run.outcome !== 'failed' && failed.length === 0)) return
     const rule = this.ruleDomain.table('rules').get(run.ruleId)
-    if (rule === undefined) return
+    if (rule === undefined || rule.notify === false) return
     const detail = [run.reason, ...failed.map(receipt => receipt.detail === undefined ? receipt.kind : `${receipt.kind}: ${receipt.detail}`)]
       .filter(line => line !== undefined).join('\n')
     const window = Math.floor(run.startedAt / (this.options.failureAlertWindowMinutes * MINUTE_MS))
