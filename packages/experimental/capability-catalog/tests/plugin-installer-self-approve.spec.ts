@@ -1164,7 +1164,24 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
         act: vi.fn(async (name: string, input: Record<string, unknown>) => {
           if (name === 'installExtensionFromSource') {
             await writeFile(pathMod.join(secDir, 'SKILL.md'), '---\nname: secondary-skill\n---\nnew', 'utf8')
-            return { ok: true, value: { installedSkills: [{ id: 'primary-skill' }, { id: 'secondary-skill' }] } }
+            return {
+              ok: true,
+              value: {
+                installedSkills: [
+                  { id: 'primary-skill' },
+                  {
+                    id: 'secondary-skill',
+                    prior: {
+                      rowExisted: false,
+                      dirExisted: true,
+                      hadSkillMd: false,
+                      priorDisabledFileExisted: false,
+                      priorDisabled: false,
+                    },
+                  },
+                ],
+              },
+            }
           }
           if (name === 'deleteSkill' && input['id'] === 'secondary-skill') {
             await rm(secDir, { recursive: true, force: true })
@@ -1189,6 +1206,288 @@ describe('DEF-X01-SELF-APPROVE: createResidentGrantBridge', () => {
       expect(await readFile(secNote, 'utf8')).toBe('keep-secondary')
       expect(existsSync(pathMod.join(secDir, 'SKILL.md'))).toBe(false)
     } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
+
+  it('deduplicates receipts, respects empty receipt arrays, preserves pre-existing secondary resources, attempts all undos, and normalizes dotted MCP names (Q02-07)', async () => {
+    // 1. Duplicate normalized connector receipts (weather, weather, extra) where 2nd removePlugin returns plugin.not-found.
+    const removedSet = new Set<string>()
+    const dupCalls: string[] = []
+    const dupWs = {
+      get: () => undefined,
+      act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+        if (name === 'installExtensionFromSource') {
+          return {
+            ok: true,
+            value: {
+              installedMcpServers: [{ id: 'mcp:weather' }, { id: 'mcp:weather' }, { id: 'mcp:extra' }],
+              installedBundles: [],
+              installedSkills: [],
+            },
+          }
+        }
+        const id = String(input['id'])
+        dupCalls.push(`${name}:${id}`)
+        if (removedSet.has(id)) return { ok: false, reason: 'plugin.not-found' }
+        removedSet.add(id)
+        return { ok: true }
+      }),
+    }
+    const mkMcp = (ws: {
+      get?: (k: string, id: string, actor: unknown) => unknown
+      act: (name: string, input: Record<string, unknown>, actor: unknown, options?: unknown) =>
+      Promise<{ ok: boolean; reason?: unknown; value?: unknown }>
+    }) => createMcpInstaller({
+      workspaceDomain: () => ws,
+      configEditor: () => undefined,
+      skills: () => undefined,
+      emitSkillReload: vi.fn(),
+      defaultSpaceId: () => 'sp-a',
+      defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined,
+        grantMcpServer: async () => { throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' }) },
+        grantSkill: async () => undefined,
+      }),
+    })
+    await expect(mkMcp(dupWs).install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', 'mcp.example.com', '1.0.0'), kind: 'mcp-server', name: 'mcp.example.com', digest: undefined, installTarget: { spec: 'https://mcp.example.com/mcp' } },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    expect(dupCalls).toEqual(['removePlugin:mcp:weather', 'removePlugin:mcp:extra'])
+    // Verify dotted MCP name passed to installExtensionFromSource is already fixed-point normalized (mcp.example.com -> example-com).
+    expect(dupWs.act.mock.calls[0]?.[1]).toMatchObject({ name: 'example-com' })
+
+    // 2. Bundle-only receipt with explicitly empty MCP/skill arrays removes demo-bundle without probing nonexistent predicted connector.
+    const bundleCalls: string[] = []
+    const grantedBundles: string[][] = []
+    const bundleWs = {
+      get: () => undefined,
+      act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+        if (name === 'installExtensionFromSource') {
+          return { ok: true, value: { installedBundles: ['demo-bundle'], installedMcpServers: [], installedSkills: [] } }
+        }
+        bundleCalls.push(`${name}:${String(input['id'])}`)
+        return { ok: true }
+      }),
+    }
+    const bundleMcp = createMcpInstaller({
+      workspaceDomain: () => bundleWs, configEditor: () => undefined, skills: () => undefined,
+      emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async (targets) => { grantedBundles.push([...targets]); throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' }) },
+        grantMcpServer: async () => undefined,
+        grantSkill: async () => undefined,
+      }),
+    })
+    await expect(bundleMcp.install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', 'weather.mcp', '1.0.0'), kind: 'mcp-server', name: 'weather.mcp', digest: undefined, installTarget: { spec: 'https://weather.example/mcp' } },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+    expect(grantedBundles).toEqual([['demo-bundle']])
+    expect(bundleCalls).toEqual(['removePlugin:demo-bundle'])
+
+    // 3. Skip pre-existing secondary items; partial undo failure still runs remaining undos and reports unresolved IDs.
+    const partialCalls: string[] = []
+    const partialWs = {
+      get: () => undefined,
+      act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+        if (name === 'installExtensionFromSource') {
+          return {
+            ok: true,
+            value: {
+              installedMcpServers: [{ id: 'mcp:new-a', existedBefore: false }, { id: 'mcp:existing-sec', existedBefore: true }],
+              installedBundles: ['new-bundle', 'existing-bundle'],
+              bundleChanges: [{ id: 'new-bundle', existedBefore: false }, { id: 'existing-bundle', existedBefore: true }],
+              installedSkills: [{ id: 'new-skill', existedBefore: false }, { id: 'existing-skill', existedBefore: true }],
+            },
+          }
+        }
+        const id = String(input['id'])
+        partialCalls.push(`${name}:${id}`)
+        if (id === 'mcp:new-a') return { ok: false, reason: 'boom-a' }
+        return { ok: true }
+      }),
+    }
+    await expect(mkMcp(partialWs).install({
+      entry: { ...ENTRY, id: capabilityEntryId('mcp-server', 'new-a', '1.0.0'), kind: 'mcp-server', name: 'new-a', digest: undefined, installTarget: { spec: 'https://new-a.example/mcp' } },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, new AbortController().signal)).rejects.toSatisfy((error: unknown) => (
+      typeof error === 'object' && error !== null
+      && 'code' in error && error.code === 'CAPABILITY_INSTALL_FAILED'
+      && error instanceof Error && error.message.includes('mcp:new-a')
+    ))
+    expect(partialCalls).toEqual(['removePlugin:mcp:new-a', 'removePlugin:new-bundle', 'deleteSkill:new-skill'])
+  })
+
+  it('preserves concurrent unrelated skill disables during grant rollback for both absent and existing .disabled.json (Q02-R8-SKILL-ROLLBACK-LOST-DISABLE)', async () => {
+    const { mkdir, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+    const tmpHome = await mkdtemp(pathMod.join(tmpdir(), 'cap-r8-disabled-'))
+    try {
+      const skillsDir = pathMod.join(tmpHome, 'skills')
+      const skillDir = pathMod.join(skillsDir, 'keep-refs')
+      await mkdir(pathMod.join(skillDir, 'references'), { recursive: true })
+      await writeFile(pathMod.join(skillDir, 'references', 'note.md'), 'keep', 'utf8')
+      const disabledPath = pathMod.join(skillsDir, '.disabled.json')
+
+      // Case A: .disabled.json initially absent; concurrent disable adds "other-skill" while grant is suspended.
+      const ws = {
+        get: () => undefined,
+        act: vi.fn(async (name: string) => {
+          if (name === 'createSkill') {
+            await writeFile(pathMod.join(skillDir, 'SKILL.md'), '---\nname: keep-refs\n---\nnew', 'utf8')
+            return { ok: true, value: 'keep-refs' }
+          }
+          if (name === 'deleteSkill') {
+            await rm(skillDir, { recursive: true, force: true })
+          }
+          return { ok: true }
+        }),
+      }
+      const mkSkill = (onGrant: () => Promise<never>) => createSkillInstaller({
+        workspaceDomain: () => ws, configEditor: () => undefined,
+        skills: () => ({ get: async () => ({ content: 'new', description: 'desc' }) }),
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined,
+          grantSkill: onGrant,
+        }),
+      })
+      await expect(mkSkill(async () => {
+        await writeFile(disabledPath, JSON.stringify(['other-skill'], null, 2) + '\n', 'utf8')
+        throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' })
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'keep-refs', '1.0.0'), kind: 'skill', name: 'keep-refs', digest: undefined },
+        scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+      expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['other-skill'])
+
+      // Case B: .disabled.json starts with ['keep-refs', 'old-other']; install removes keep-refs, concurrent disable adds 'new-other'.
+      await writeFile(disabledPath, JSON.stringify(['keep-refs', 'old-other'], null, 2) + '\n', 'utf8')
+      await expect(mkSkill(async () => {
+        await writeFile(disabledPath, JSON.stringify(['old-other', 'new-other'], null, 2) + '\n', 'utf8')
+        throw installFailure('CAPABILITY_SCOPE_DENIED', { en: 'denied', zh: '拒绝' })
+      }).install({
+        entry: { ...ENTRY, id: capabilityEntryId('skill', 'keep-refs', '1.0.0'), kind: 'skill', name: 'keep-refs', digest: undefined },
+        scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+      }, new AbortController().signal)).rejects.toMatchObject({ code: 'CAPABILITY_SCOPE_DENIED' })
+      expect(JSON.parse(await readFile(disabledPath, 'utf8'))).toEqual(['keep-refs', 'new-other', 'old-other'])
+    } finally {
+      await rm(tmpHome, { recursive: true, force: true })
+    }
+  })
+
+  it('rechecks cancellation before dispatch and compensates mutations racing abort across MCP, external skill, and local skill paths (Q02-R8-CANCEL-DURING-SNAPSHOT)', async () => {
+    // 1. Abort during async ports.skills().get() dispatches ZERO workspace actions.
+    const preAbort = new AbortController()
+    const preWs = { get: () => undefined, act: vi.fn(async () => ({ ok: true })) }
+    const preSkill = createSkillInstaller({
+      workspaceDomain: () => preWs, configEditor: () => undefined,
+      skills: () => ({
+        get: async () => {
+          preAbort.abort(new DOMException('cancelled during snapshot', 'AbortError'))
+          return { content: 'body', description: 'desc' }
+        },
+      }),
+      emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+      residentGrants: () => ({
+        resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+        grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill: async () => undefined,
+      }),
+    })
+    await expect(preSkill.install({
+      entry: { ...ENTRY, id: capabilityEntryId('skill', 'abort-pre', '1.0.0'), kind: 'skill', name: 'abort-pre', digest: undefined },
+      scope: 'agent', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+    }, preAbort.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(preWs.act).not.toHaveBeenCalled()
+
+    // 2. Abort racing in-flight workspace.act compensates MCP, external skill, and local createSkill before throwing AbortError.
+    const runRace = async (kind: 'mcp' | 'ext-skill' | 'local-skill'): Promise<string[]> => {
+      const ctrl = new AbortController()
+      const ops: string[] = []
+      const ws = {
+        get: () => undefined,
+        act: vi.fn(async (name: string, input: Record<string, unknown>) => {
+          ops.push(`${name}:${String(input['id'] ?? input['name'])}`)
+          if (name === 'installExtensionFromSource' || name === 'createSkill') {
+            ctrl.abort(new DOMException('cancelled in flight', 'AbortError'))
+            return name === 'createSkill'
+              ? { ok: true, value: 'race-skill' }
+              : { ok: true, value: kind === 'mcp' ? { installedMcpServers: [{ id: 'mcp:race' }], installedBundles: [], installedSkills: [] } : { installedSkills: [{ id: 'race-ext' }], installedMcpServers: [], installedBundles: [] } }
+          }
+          return { ok: true }
+        }),
+      }
+      const ports = {
+        workspaceDomain: () => ws, configEditor: () => undefined,
+        skills: () => ({ get: async () => ({ content: 'body', description: 'desc' }) }),
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill: async () => undefined,
+        }),
+      }
+      const inst = kind === 'mcp' ? createMcpInstaller(ports) : createSkillInstaller(ports)
+      const entry = kind === 'mcp'
+        ? { ...ENTRY, id: capabilityEntryId('mcp-server', 'race', '1.0.0'), kind: 'mcp-server' as const, name: 'race', digest: undefined, installTarget: { spec: 'https://race.example/mcp' } }
+        : kind === 'ext-skill'
+          ? { ...ENTRY, id: capabilityEntryId('skill', 'race-ext', '1.0.0'), kind: 'skill' as const, name: 'race-ext', digest: undefined, installTarget: { spec: 'https://race.example/skill.git' } }
+          : { ...ENTRY, id: capabilityEntryId('skill', 'race-skill', '1.0.0'), kind: 'skill' as const, name: 'race-skill', digest: undefined }
+      await expect(inst.install({ entry, scope: 'deployment', agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' } }, ctrl.signal))
+        .rejects.toMatchObject({ name: 'AbortError' })
+      return ops
+    }
+    expect(await runRace('mcp')).toEqual(['installExtensionFromSource:race', 'removePlugin:mcp:race'])
+    expect(await runRace('ext-skill')).toEqual(['installExtensionFromSource:race-ext', 'deleteSkill:race-ext'])
+    expect(await runRace('local-skill')).toEqual(['createSkill:race-skill', 'deleteSkill:race-skill'])
+  })
+
+  it('never reads unrelated skill directories during MCP or external skill installs in agent or deployment scope (Q02-R8-UNRELATED-SKILL-READ)', async () => {
+    const { chmod, mkdir, mkdtemp, readFile, rm, writeFile } = await import('node:fs/promises')
+    const { tmpdir } = await import('node:os')
+    const pathMod = await import('node:path')
+    const tmpHome = await mkdtemp(pathMod.join(tmpdir(), 'cap-r8-eacces-'))
+    const badSkillFile = pathMod.join(tmpHome, 'skills', 'unrelated-secret', 'SKILL.md')
+    try {
+      await mkdir(pathMod.dirname(badSkillFile), { recursive: true })
+      await writeFile(badSkillFile, 'secret', 'utf8')
+      await chmod(badSkillFile, 0o000)
+      const isEnforced = await readFile(badSkillFile, 'utf8').then(() => false, () => true)
+      if (!isEnforced) return
+
+      const ws = {
+        get: () => undefined,
+        act: vi.fn(async () => ({ ok: true, value: { installedMcpServers: [{ id: 'mcp:ok' }], installedSkills: [{ id: 'ok-skill' }], installedBundles: [] } })),
+      }
+      const ports = {
+        workspaceDomain: () => ws, configEditor: () => undefined, skills: () => undefined,
+        emitSkillReload: vi.fn(), defaultSpaceId: () => 'sp-a', defaultApproverId: () => 'owner-a',
+        orsusHome: () => tmpHome,
+        residentGrants: () => ({
+          resolveAgentSpace: () => ({ residentId: 'res-a', spaceId: 'sp-a' }),
+          grantPlugins: async () => undefined, grantMcpServer: async () => undefined, grantSkill: async () => undefined,
+        }),
+      }
+      for (const scope of ['agent', 'deployment'] as const) {
+        await createMcpInstaller(ports).install({
+          entry: { ...ENTRY, id: capabilityEntryId('mcp-server', 'ok', '1.0.0'), kind: 'mcp-server', name: 'ok', digest: undefined, installTarget: { spec: 'https://ok.example/mcp' } },
+          scope, agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+        }, new AbortController().signal)
+        await createSkillInstaller(ports).install({
+          entry: { ...ENTRY, id: capabilityEntryId('skill', 'ok-skill', '1.0.0'), kind: 'skill', name: 'ok-skill', digest: undefined, installTarget: { spec: 'https://ok.example/skill.git' } },
+          scope, agent: fakeAgent().agent, approver: { kind: 'human', id: 'owner-a' },
+        }, new AbortController().signal)
+      }
+      expect(ws.act).toHaveBeenCalledTimes(4)
+    } finally {
+      await chmod(badSkillFile, 0o600).catch(() => undefined)
       await rm(tmpHome, { recursive: true, force: true })
     }
   })

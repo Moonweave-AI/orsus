@@ -6,7 +6,7 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Agent } from '@moonweaveai/orsus-agent'
@@ -525,17 +525,21 @@ function sanitizeMcpServerName(raw: string): string {
     .replace(/^@[^/]+\//, '')
     .replace(/^[^/]+\//, '')
     .replace(/@[^/]+$/, '')
-  // Loop prefix/suffix stripping identically to workspace-people so repeated normalization is idempotent.
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  // Normalize separators before looping and bound length inside the loop so dotted and long names reach a fixed point.
   let prev: string
   do {
     prev = stripped
     stripped = stripped
       .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
       .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32)
+      .replace(/^-+|-+$/g, '')
   } while (stripped !== prev)
-  const cleaned = stripped.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
-  if (cleaned !== '' && SERVER_NAME_RE.test(cleaned)) return cleaned.toLowerCase()
-  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  if (stripped !== '' && SERVER_NAME_RE.test(stripped)) return stripped.toLowerCase()
+  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/^-+|-+$/g, '')
   return fallback !== '' && SERVER_NAME_RE.test(fallback) ? fallback.toLowerCase() : 'mcp-server'
 }
 
@@ -544,62 +548,346 @@ function sanitizeSkillSlug(raw: string): string {
   return cleaned !== '' ? cleaned : 'skill'
 }
 
+// Share the per-file mutex across workspace-people and capability-catalog without adding a cross-package dependency.
+const DISABLED_OVERRIDE_LOCKS_KEY = Symbol.for('orsus.skills.disabledOverrideLocks')
+function getDisabledOverrideLocks(): Map<string, Promise<void>> {
+  const scope = globalThis as Record<PropertyKey, unknown>
+  const existing = scope[DISABLED_OVERRIDE_LOCKS_KEY]
+  if (existing instanceof Map) return existing as Map<string, Promise<void>>
+  const created = new Map<string, Promise<void>>()
+  scope[DISABLED_OVERRIDE_LOCKS_KEY] = created
+  return created
+}
+
+async function withDisabledOverrideLock<T>(disabledFile: string, work: () => Promise<T>): Promise<T> {
+  const locks = getDisabledOverrideLocks()
+  const lockKey = resolve(disabledFile)
+  const previous = locks.get(lockKey) ?? Promise.resolve()
+  let release!: () => void
+  const gate = new Promise<void>((resolveGate) => { release = resolveGate })
+  const tail = previous.then(() => gate)
+  locks.set(lockKey, tail)
+  await previous
+  try {
+    return await work()
+  } finally {
+    release()
+    if (locks.get(lockKey) === tail) locks.delete(lockKey)
+  }
+}
+
+function parseDisabledOverridesStrict(raw: string, filePath: string): Set<string> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (err) {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not read the existing skill disabled-overrides file (${filePath}); refusing to overwrite it.`,
+      zh: `无法读取现有的技能禁用覆盖文件（${filePath}），已拒绝覆盖。`,
+    }, err)
+  }
+  let list: unknown[]
+  if (Array.isArray(parsed)) {
+    list = parsed
+  } else if (typeof parsed === 'object' && parsed !== null && 'disabled' in parsed && Array.isArray(parsed.disabled)) {
+    list = parsed.disabled
+  } else {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `The existing skill disabled-overrides file (${filePath}) has an invalid format; refusing to overwrite it.`,
+      zh: `现有的技能禁用覆盖文件（${filePath}）格式无效，已拒绝覆盖。`,
+    })
+  }
+  if (!list.every((item): item is string => typeof item === 'string')) {
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `The existing skill disabled-overrides file (${filePath}) contains non-string entries; refusing to overwrite it.`,
+      zh: `现有的技能禁用覆盖文件（${filePath}）包含非字符串项，已拒绝覆盖。`,
+    })
+  }
+  const out = new Set<string>()
+  for (const item of list) {
+    const trimmed = item.trim()
+    if (trimmed !== '') out.add(trimmed)
+  }
+  return out
+}
+
+async function readDisabledOverrideState(disabledPath: string): Promise<{ readonly existed: boolean; readonly slugs: Set<string> }> {
+  if (!existsSync(disabledPath)) return { existed: false, slugs: new Set<string>() }
+  try {
+    return { existed: true, slugs: parseDisabledOverridesStrict(await readFile(disabledPath, 'utf8'), disabledPath) }
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'CAPABILITY_INSTALL_FAILED') throw err
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not read the existing skill disabled-overrides file (${disabledPath}); refusing to overwrite it.`,
+      zh: `无法读取现有的技能禁用覆盖文件（${disabledPath}），已拒绝覆盖。`,
+    }, err)
+  }
+}
+
+async function applyDisabledSkillOverrideMembership(
+  disabledPath: string,
+  updates: readonly { readonly slug: string; readonly disabled: boolean }[],
+  removeWhenEmptyIfUnowned: boolean,
+): Promise<boolean> {
+  return await withDisabledOverrideLock(disabledPath, async () => {
+    const fileExists = existsSync(disabledPath)
+    const current = fileExists ? parseDisabledOverridesStrict(await readFile(disabledPath, 'utf8'), disabledPath) : new Set<string>()
+    let changed = false
+    for (const update of updates) {
+      const had = current.has(update.slug)
+      if (update.disabled === had) continue
+      if (update.disabled) current.add(update.slug)
+      else current.delete(update.slug)
+      changed = true
+    }
+    if (current.size === 0 && removeWhenEmptyIfUnowned) {
+      if (fileExists) await rm(disabledPath, { force: true })
+      return changed
+    }
+    if (!changed) return false
+    const sorted = [...current].sort((a, b) => a.localeCompare(b))
+    const tmpPath = `${disabledPath}.tmp-${process.pid}-${randomUUID()}`
+    try {
+      await writeFile(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8')
+      await rename(tmpPath, disabledPath)
+    } catch (error: unknown) {
+      await rm(tmpPath, { force: true })
+      throw error
+    }
+    return true
+  })
+}
+
+interface SkillPriorReceipt {
+  readonly rowExisted: boolean
+  readonly dirExisted: boolean
+  readonly hadSkillMd: boolean
+  readonly priorDisabledFileExisted: boolean
+  readonly priorDisabled: boolean
+  readonly priorSkillText?: string | undefined
+}
+
 interface SkillDirSnapshot {
   readonly skillDir: string
+  readonly skillSlug: string
   readonly hadSkillMd: boolean
   readonly priorSkillText: string | undefined
   readonly disabledPath: string
-  readonly priorDisabledText: string | undefined
+  readonly priorDisabledFileExisted: boolean
+  readonly priorDisabled: boolean
 }
 
 async function captureSkillDirSnapshot(home: string, skillSlug: string): Promise<SkillDirSnapshot | undefined> {
   const skillDir = join(home, 'skills', skillSlug)
   if (!existsSync(skillDir)) return undefined
-  const skillMd = join(skillDir, 'SKILL.md')
-  const hadSkillMd = existsSync(skillMd)
-  const priorSkillText = hadSkillMd ? await readFile(skillMd, 'utf8') : undefined
-  const disabledPath = join(home, 'skills', '.disabled.json')
-  const priorDisabledText = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
-  return { skillDir, hadSkillMd, priorSkillText, disabledPath, priorDisabledText }
-}
-
-/** Snapshot every pre-existing skill directory before a multi-item `installExtensionFromSource` call. */
-async function captureExistingSkillSnapshots(home: string): Promise<Map<string, SkillDirSnapshot>> {
-  const snapshots = new Map<string, SkillDirSnapshot>()
-  const skillsDir = join(home, 'skills')
-  if (!existsSync(skillsDir)) return snapshots
-  const disabledPath = join(skillsDir, '.disabled.json')
-  const priorDisabledText = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
-  for (const name of await readdir(skillsDir)) {
-    if (name === '.disabled.json' || name.startsWith('.')) continue
-    const skillDir = join(skillsDir, name)
-    const stat = await lstat(skillDir)
-    if (!stat.isDirectory() || stat.isSymbolicLink()) continue
+  try {
     const skillMd = join(skillDir, 'SKILL.md')
     const hadSkillMd = existsSync(skillMd)
     const priorSkillText = hadSkillMd ? await readFile(skillMd, 'utf8') : undefined
-    snapshots.set(name, { skillDir, hadSkillMd, priorSkillText, disabledPath, priorDisabledText })
+    const disabledPath = join(home, 'skills', '.disabled.json')
+    const disabledState = await readDisabledOverrideState(disabledPath)
+    return {
+      skillDir,
+      skillSlug,
+      hadSkillMd,
+      priorSkillText,
+      disabledPath,
+      priorDisabledFileExisted: disabledState.existed,
+      priorDisabled: disabledState.slugs.has(skillSlug),
+    }
+  } catch (err: unknown) {
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'CAPABILITY_INSTALL_FAILED') throw err
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not capture prior state for skill "${skillSlug}"; aborting before modifying workspace files.`,
+      zh: `无法捕获技能“${skillSlug}”的先前状态，已在修改工作区文件前中止。`,
+    }, err)
   }
-  return snapshots
 }
 
-function extractInstalledReceiptIds(
+interface ReceiptItem {
+  readonly id: string
+  readonly existedBefore: boolean | undefined
+  readonly skillPrior?: SkillPriorReceipt | undefined
+}
+
+interface ParsedExtensionReceipt {
+  readonly hasMcpField: boolean
+  readonly hasSkillField: boolean
+  readonly mcpServers: readonly ReceiptItem[]
+  readonly bundles: readonly ReceiptItem[]
+  readonly skills: readonly ReceiptItem[]
+}
+
+function parseSkillPrior(raw: unknown): SkillPriorReceipt | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const record = raw as Record<string, unknown>
+  if (
+    typeof record['rowExisted'] !== 'boolean'
+    || typeof record['dirExisted'] !== 'boolean'
+    || typeof record['hadSkillMd'] !== 'boolean'
+    || typeof record['priorDisabledFileExisted'] !== 'boolean'
+    || typeof record['priorDisabled'] !== 'boolean'
+  ) {
+    return undefined
+  }
+  return {
+    rowExisted: record['rowExisted'],
+    dirExisted: record['dirExisted'],
+    hadSkillMd: record['hadSkillMd'],
+    priorDisabledFileExisted: record['priorDisabledFileExisted'],
+    priorDisabled: record['priorDisabled'],
+    ...(typeof record['priorSkillText'] === 'string' ? { priorSkillText: record['priorSkillText'] } : {}),
+  }
+}
+
+function mergeReceiptItems(
+  map: Map<string, ReceiptItem>,
+  id: string,
+  existedBefore: boolean | undefined,
+  skillPrior?: SkillPriorReceipt,
+): void {
+  const prev = map.get(id)
+  if (prev === undefined) {
+    map.set(id, { id, existedBefore, ...(skillPrior === undefined ? {} : { skillPrior }) })
+    return
+  }
+  const mergedExisted = prev.existedBefore === true || existedBefore === true
+    ? true
+    : (prev.existedBefore ?? existedBefore)
+  map.set(id, {
+    id,
+    existedBefore: mergedExisted,
+    ...(prev.skillPrior !== undefined ? { skillPrior: prev.skillPrior } : (skillPrior === undefined ? {} : { skillPrior })),
+  })
+}
+
+function extractReceiptList(
   value: unknown,
   field: 'installedMcpServers' | 'installedSkills' | 'installedBundles',
-): string[] {
-  if (typeof value !== 'object' || value === null || !(field in value)) return []
+): { readonly present: boolean; readonly items: ReceiptItem[] } {
+  if (typeof value !== 'object' || value === null || !(field in value)) return { present: false, items: [] }
   const raw = (value as Record<string, unknown>)[field]
-  if (!Array.isArray(raw)) return []
-  const ids: string[] = []
+  if (!Array.isArray(raw)) return { present: false, items: [] }
+  const byId = new Map<string, ReceiptItem>()
   for (let i = 0; i < raw.length; i += 1) {
     const item: unknown = raw[i]
     if (typeof item === 'string' && item !== '') {
-      ids.push(item)
+      mergeReceiptItems(byId, item, undefined)
     } else if (typeof item === 'object' && item !== null && 'id' in item && typeof item.id === 'string' && item.id !== '') {
-      ids.push(item.id)
+      const rec = item as Record<string, unknown>
+      const skillPrior = field === 'installedSkills' ? parseSkillPrior(rec['prior']) : undefined
+      const existedBefore = typeof rec['existedBefore'] === 'boolean'
+        ? rec['existedBefore']
+        : (skillPrior?.rowExisted)
+      mergeReceiptItems(byId, item.id, existedBefore, skillPrior)
     }
   }
-  return ids
+  if (field === 'installedBundles' && 'bundleChanges' in value) {
+    const rawChanges = (value as Record<string, unknown>)['bundleChanges']
+    if (Array.isArray(rawChanges)) {
+      for (let i = 0; i < rawChanges.length; i += 1) {
+        const rawChange: unknown = rawChanges[i]
+        if (typeof rawChange !== 'object' || rawChange === null) continue
+        const rec = rawChange as Record<string, unknown>
+        if (typeof rec['id'] === 'string' && rec['id'] !== '' && typeof rec['existedBefore'] === 'boolean') {
+          mergeReceiptItems(byId, rec['id'], rec['existedBefore'])
+        }
+      }
+    }
+  }
+  return { present: true, items: [...byId.values()] }
+}
+
+function parseExtensionReceipt(value: unknown): ParsedExtensionReceipt {
+  const mcp = extractReceiptList(value, 'installedMcpServers')
+  const bundles = extractReceiptList(value, 'installedBundles')
+  const skills = extractReceiptList(value, 'installedSkills')
+  return {
+    hasMcpField: mcp.present,
+    hasSkillField: skills.present,
+    mcpServers: mcp.items,
+    bundles: bundles.items,
+    skills: skills.items,
+  }
+}
+
+function snapshotFromSkillPrior(home: string, skillId: string, prior: SkillPriorReceipt | undefined): SkillDirSnapshot | undefined {
+  if (prior === undefined || prior.rowExisted || !prior.dirExisted) return undefined
+  return {
+    skillDir: join(home, 'skills', skillId),
+    skillSlug: skillId,
+    hadSkillMd: prior.hadSkillMd,
+    priorSkillText: prior.priorSkillText,
+    disabledPath: join(home, 'skills', '.disabled.json'),
+    priorDisabledFileExisted: prior.priorDisabledFileExisted,
+    priorDisabled: prior.priorDisabled,
+  }
+}
+
+async function rollbackExtensionReceipt(
+  workspace: WorkspaceDomainInstallPort,
+  actor: { readonly kind: 'human'; readonly id: string; readonly spaceId: string },
+  home: string,
+  receipt: ParsedExtensionReceipt,
+  primaryFallback: {
+    readonly mcp?: { readonly id: string; readonly existedBefore: boolean }
+    readonly skill?: { readonly id: string; readonly existedBefore: boolean }
+  },
+): Promise<void> {
+  const mcpTargets: readonly ReceiptItem[] = receipt.hasMcpField
+    ? receipt.mcpServers
+    : (primaryFallback.mcp === undefined ? [] : [{ id: primaryFallback.mcp.id, existedBefore: primaryFallback.mcp.existedBefore }])
+  const skillTargets: readonly ReceiptItem[] = receipt.hasSkillField
+    ? receipt.skills
+    : (primaryFallback.skill === undefined ? [] : [{ id: primaryFallback.skill.id, existedBefore: primaryFallback.skill.existedBefore }])
+  const undoSteps: Array<{ readonly id: string; readonly run: () => Promise<void> }> = []
+
+  for (const mcp of mcpTargets) {
+    const existed = mcp.existedBefore ?? (mcp.id === primaryFallback.mcp?.id && primaryFallback.mcp.existedBefore)
+    if (existed) continue
+    undoSteps.push({
+      id: mcp.id,
+      run: async () => {
+        const undo = await workspace.act('removePlugin', { id: mcp.id }, actor, { force: true })
+        if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+      },
+    })
+  }
+  for (const bundle of receipt.bundles) {
+    if (bundle.existedBefore === true) continue
+    undoSteps.push({
+      id: bundle.id,
+      run: async () => {
+        const undo = await workspace.act('removePlugin', { id: bundle.id }, actor, { force: true })
+        if (!undo.ok) throw new Error(outcomeReason(undo.reason))
+      },
+    })
+  }
+  for (const skill of skillTargets) {
+    const existed = skill.existedBefore ?? (skill.id === primaryFallback.skill?.id && primaryFallback.skill.existedBefore)
+    if (existed || skill.skillPrior?.rowExisted === true) continue
+    const snap = snapshotFromSkillPrior(home, skill.id, skill.skillPrior)
+    undoSteps.push({
+      id: skill.id,
+      run: () => rollbackWorkspaceSkill(workspace, actor, skill.id, home, snap),
+    })
+  }
+
+  const failures: Array<{ readonly id: string; readonly error: unknown }> = []
+  for (const step of undoSteps) {
+    try {
+      await step.run()
+    } catch (error: unknown) {
+      failures.push({ id: step.id, error })
+    }
+  }
+  if (failures.length > 0) {
+    const unresolved = failures.map(item => `${item.id} (${item.error instanceof Error ? item.error.message : String(item.error)})`).join('; ')
+    throw installFailure('CAPABILITY_INSTALL_FAILED', {
+      en: `Could not fully roll back installed resources: ${unresolved}. Ask the deployment owner to inspect and clean up remaining items.`,
+      zh: `无法完全回滚已安装的资源：${unresolved}。请部署所有者检查并清理剩余项。`,
+    }, failures[0]?.error)
+  }
 }
 
 async function verifyRollbackStagingRoot(home: string, stagingRoot: string): Promise<boolean> {
@@ -648,15 +936,12 @@ async function rollbackWorkspaceSkill(
     } else if (!snapshot.hadSkillMd) {
       await rm(skillMd, { force: true })
     }
-    if (snapshot.priorDisabledText !== undefined) {
-      const currentDisabled = existsSync(snapshot.disabledPath) ? await readFile(snapshot.disabledPath, 'utf8') : undefined
-      if (currentDisabled !== snapshot.priorDisabledText) {
-        await writeFile(snapshot.disabledPath, snapshot.priorDisabledText, 'utf8')
-      }
-    } else {
-      // Remove any stray .disabled.json created solely during rollback when none existed before install.
-      await rm(snapshot.disabledPath, { force: true })
-    }
+    // Restore only this skill's override membership under the shared lock so concurrent disables of other skills survive.
+    await applyDisabledSkillOverrideMembership(
+      snapshot.disabledPath,
+      [{ slug: snapshot.skillSlug, disabled: snapshot.priorDisabled }],
+      !snapshot.priorDisabledFileExisted,
+    )
   }
   if (deleteError !== undefined) throw deleteError
 }
@@ -679,41 +964,15 @@ function outcomeReason(reason: unknown): string {
   return 'workspace action refused'
 }
 
-async function clearSkillDisabledOverride(skillSlug: string, orsusHome?: string): Promise<string> {
+async function clearSkillDisabledOverride(
+  skillSlug: string,
+  orsusHome?: string,
+): Promise<{ readonly filePath: string; readonly changed: boolean }> {
   const skillsDir = join(resolveHomeDir(orsusHome), 'skills')
   const filePath = join(skillsDir, '.disabled.json')
-  if (!existsSync(filePath)) return filePath
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(await readFile(filePath, 'utf8'))
-  } catch (err) {
-    throw installFailure('CAPABILITY_INSTALL_FAILED', {
-      en: 'Could not read the existing skill disabled-overrides file (.disabled.json); refusing to overwrite it.',
-      zh: '无法读取现有的技能禁用覆盖文件（.disabled.json），已拒绝覆盖。',
-    }, err)
-  }
-  let list: string[]
-  if (Array.isArray(parsed) && parsed.every((item): item is string => typeof item === 'string')) {
-    list = parsed
-  } else if (
-    typeof parsed === 'object'
-    && parsed !== null
-    && 'disabled' in parsed
-    && Array.isArray(parsed.disabled)
-    && parsed.disabled.every((item): item is string => typeof item === 'string')
-  ) {
-    list = parsed.disabled
-  } else {
-    throw installFailure('CAPABILITY_INSTALL_FAILED', {
-      en: 'The existing skill disabled-overrides file (.disabled.json) has an invalid format; refusing to overwrite it.',
-      zh: '现有的技能禁用覆盖文件（.disabled.json）格式无效，已拒绝覆盖。',
-    })
-  }
-  const next = list.filter(name => name !== skillSlug)
-  if (next.length !== list.length) {
-    await writeFile(filePath, `${JSON.stringify(next.sort((a, b) => a.localeCompare(b)), null, 2)}\n`, 'utf8')
-  }
-  return filePath
+  if (!existsSync(filePath)) return { filePath, changed: false }
+  const changed = await applyDisabledSkillOverrideMembership(filePath, [{ slug: skillSlug, disabled: false }], false)
+  return { filePath, changed }
 }
 
 function assertSafeMcpUrl(rawUrl: string): string {
@@ -862,42 +1121,36 @@ export function createMcpInstaller(ports: CanonicalInstallerPorts): CapabilityIn
         const home = resolveHomeDir(ports.orsusHome?.())
         const connectorId = `mcp:${serverName}`
         const existedBefore = workspace.get?.('plugin', connectorId, actor) !== undefined
-        const preSkillSnapshots = await captureExistingSkillSnapshots(home)
+        signal.throwIfAborted()
         const outcome = await workspace.act(
           'installExtensionFromSource',
           { source, name: serverName, grantAgents: request.scope === 'deployment' },
           actor,
           { force: true },
         )
-        signal.throwIfAborted()
+        const receipt = parseExtensionReceipt(outcome.value)
+        if (signal.aborted) {
+          if (outcome.ok) {
+            await rollbackExtensionReceipt(workspace, actor, home, receipt, {
+              mcp: { id: connectorId, existedBefore },
+            })
+          }
+          signal.throwIfAborted()
+        }
         if (outcome.ok) {
           if (agentGrants !== undefined) {
-            const committedMcpIds = extractInstalledReceiptIds(outcome.value, 'installedMcpServers')
-            const committedBundleIds = extractInstalledReceiptIds(outcome.value, 'installedBundles')
-            const committedSkillIds = extractInstalledReceiptIds(outcome.value, 'installedSkills')
-            const targetMcpIds = committedMcpIds.length > 0 ? committedMcpIds : [connectorId]
-            const targetServerName = targetMcpIds[0]?.replace(/^mcp:/, '') ?? serverName
             let grantOutcome: ResidentGrantOutcome | void
             try {
-              grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
+              if (receipt.hasMcpField && receipt.mcpServers.length === 0 && receipt.bundles.length > 0) {
+                grantOutcome = await agentGrants.grantPlugins(receipt.bundles.map(item => item.id), spaceId, grantScope)
+              } else {
+                const targetServerName = receipt.mcpServers[0]?.id.replace(/^mcp:/, '') ?? serverName
+                grantOutcome = await agentGrants.grantMcpServer(targetServerName, spaceId, grantScope)
+              }
             } catch (error: unknown) {
-              for (const id of targetMcpIds) {
-                if (id === connectorId && existedBefore) continue
-                await restoreActivation(id, async () => {
-                  const undo = await workspace.act('removePlugin', { id }, actor, { force: true })
-                  if (!undo.ok) throw new Error(outcomeReason(undo.reason))
-                })
-              }
-              for (const bundleId of committedBundleIds) {
-                await restoreActivation(bundleId, async () => {
-                  const undo = await workspace.act('removePlugin', { id: bundleId }, actor, { force: true })
-                  if (!undo.ok) throw new Error(outcomeReason(undo.reason))
-                })
-              }
-              for (const skillId of committedSkillIds) {
-                const snap = preSkillSnapshots.get(skillId)
-                await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, snap))
-              }
+              await rollbackExtensionReceipt(workspace, actor, home, receipt, {
+                mcp: { id: connectorId, existedBefore },
+              })
               throw error
             }
             assertGrantCompleted(grantOutcome, request.entry.name, request.entry.version)
@@ -1015,36 +1268,36 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
         const home = resolveHomeDir(ports.orsusHome?.())
         if (externalSpec !== undefined && externalSpec !== '') {
           const existedBefore = workspace.get?.('skill', skillSlug, actor) !== undefined
-          const preSkillSnapshots = await captureExistingSkillSnapshots(home)
+          signal.throwIfAborted()
           const outcome = await workspace.act(
             'installExtensionFromSource',
             { source: externalSpec, name: skillSlug, grantAgents: request.scope === 'deployment' },
             actor,
             { force: true },
           )
-          signal.throwIfAborted()
+          const receipt = parseExtensionReceipt(outcome.value)
+          if (signal.aborted) {
+            if (outcome.ok) {
+              await rollbackExtensionReceipt(workspace, actor, home, receipt, {
+                skill: { id: skillSlug, existedBefore },
+              })
+            }
+            signal.throwIfAborted()
+          }
           if (outcome.ok) {
             if (agentGrants !== undefined) {
-              const committedSkillIds = extractInstalledReceiptIds(outcome.value, 'installedSkills')
-              const committedMcpIds = extractInstalledReceiptIds(outcome.value, 'installedMcpServers')
-              const committedBundleIds = extractInstalledReceiptIds(outcome.value, 'installedBundles')
-              const targetSkillIds = committedSkillIds.length > 0 ? committedSkillIds : [skillSlug]
-              const primarySkillId = targetSkillIds[0] ?? skillSlug
               let grantOutcome: ResidentGrantOutcome | void
               try {
-                grantOutcome = await agentGrants.grantSkill(primarySkillId, spaceId, grantScope)
+                if (receipt.hasSkillField && receipt.skills.length === 0 && receipt.bundles.length > 0) {
+                  grantOutcome = await agentGrants.grantPlugins(receipt.bundles.map(item => item.id), spaceId, grantScope)
+                } else {
+                  const primarySkillId = receipt.skills[0]?.id ?? skillSlug
+                  grantOutcome = await agentGrants.grantSkill(primarySkillId, spaceId, grantScope)
+                }
               } catch (error: unknown) {
-                for (const skillId of targetSkillIds) {
-                  if (skillId === skillSlug && existedBefore) continue
-                  const snap = preSkillSnapshots.get(skillId)
-                  await restoreActivation(skillId, () => rollbackWorkspaceSkill(workspace, actor, skillId, home, snap))
-                }
-                for (const pluginId of [...committedMcpIds, ...committedBundleIds]) {
-                  await restoreActivation(pluginId, async () => {
-                    const undo = await workspace.act('removePlugin', { id: pluginId }, actor, { force: true })
-                    if (!undo.ok) throw new Error(outcomeReason(undo.reason))
-                  })
-                }
+                await rollbackExtensionReceipt(workspace, actor, home, receipt, {
+                  skill: { id: skillSlug, existedBefore },
+                })
                 throw error
               }
               assertGrantCompleted(grantOutcome, entry.name, entry.version)
@@ -1058,16 +1311,29 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           })
         }
         const loaded = await ports.skills()?.get?.(entry.name)
+        signal.throwIfAborted()
         const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
         const desc = entry.description || loaded?.description || `Skill ${skillSlug}`
         const existing = workspace.get?.('skill', skillSlug, actor)
         const actionName = existing === undefined ? 'createSkill' : 'updateSkill'
         const priorSnapshot = actionName === 'createSkill' ? await captureSkillDirSnapshot(home, skillSlug) : undefined
+        signal.throwIfAborted()
         const payload = existing === undefined
           ? { name: skillSlug, desc: [desc, desc], body, on: true, from: entry.publisher }
           : { id: skillSlug, desc: [desc, desc], body, on: true }
         const outcome = await workspace.act(actionName, payload, actor, { force: true })
-        signal.throwIfAborted()
+        if (signal.aborted) {
+          if (outcome.ok && actionName === 'createSkill') {
+            const createdSkillId = typeof outcome.value === 'string' && outcome.value !== ''
+              ? outcome.value
+              : skillSlug
+            await restoreActivation(
+              createdSkillId,
+              () => rollbackWorkspaceSkill(workspace, actor, createdSkillId, home, priorSnapshot),
+            )
+          }
+          signal.throwIfAborted()
+        }
         if (outcome.ok) {
           const createdSkillId = actionName === 'createSkill' && typeof outcome.value === 'string' && outcome.value !== ''
             ? outcome.value
@@ -1095,6 +1361,7 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       }
 
       const loaded = await ports.skills()?.get?.(entry.name)
+      signal.throwIfAborted()
       const body = loaded?.content?.trim() || entry.description || `Instructions for ${skillSlug}.`
       const description = (entry.description || loaded?.description || `Skill ${skillSlug}`).replace(/\r?\n/g, ' ').trim()
       const digest = entry.digest ?? `sha256:${createHash('sha256').update(`${skillSlug}\0${description}\0${body}`).digest('hex')}`
@@ -1122,20 +1389,22 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
       ].join('\n')
       const disabledPath = join(home, 'skills', '.disabled.json')
       const priorSkill = existsSync(skillPath) ? await readFile(skillPath, 'utf8') : undefined
-      const priorDisabled = existsSync(disabledPath) ? await readFile(disabledPath, 'utf8') : undefined
+      const priorDisabledState = await readDisabledOverrideState(disabledPath)
+      const priorDisabledHadSlug = priorDisabledState.slugs.has(skillSlug)
+      signal.throwIfAborted()
       let wroteDisabled = false
       let wroteSkill = false
       let grantOutcome: ResidentGrantOutcome | void
       try {
-        const disabledFile = await clearSkillDisabledOverride(skillSlug, home)
-        wroteDisabled = priorDisabled !== undefined && (existsSync(disabledFile) ? await readFile(disabledFile, 'utf8') : undefined) !== priorDisabled
+        const cleared = await clearSkillDisabledOverride(skillSlug, home)
+        wroteDisabled = cleared.changed
         signal.throwIfAborted()
         await mkdir(skillDir, { recursive: true })
         await writeFile(skillPath, markdown, 'utf8')
         wroteSkill = true
         signal.throwIfAborted()
         ports.emitSkillReload(skillPath)
-        ports.emitSkillReload(disabledFile)
+        ports.emitSkillReload(cleared.filePath)
         grantOutcome = await grants?.grantSkill(skillSlug, spaceId, grantScope)
       } catch (error: unknown) {
         if (wroteSkill) {
@@ -1143,8 +1412,8 @@ export function createSkillInstaller(ports: CanonicalInstallerPorts): Capability
           else await writeFile(skillPath, priorSkill, 'utf8')
           ports.emitSkillReload(skillPath)
         }
-        if (wroteDisabled && priorDisabled !== undefined) {
-          await writeFile(disabledPath, priorDisabled, 'utf8')
+        if (wroteDisabled && priorDisabledHadSlug) {
+          await applyDisabledSkillOverrideMembership(disabledPath, [{ slug: skillSlug, disabled: true }], !priorDisabledState.existed)
           ports.emitSkillReload(disabledPath)
         }
         throw error

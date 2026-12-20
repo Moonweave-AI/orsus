@@ -539,13 +539,19 @@ export class FileSystemSkillProvider implements SkillProvider {
     const publication = candidate.publication
     if (publication === undefined) return undefined
     const approved = await this.approvedDigests()
-    if (approved.get(candidate.name) !== publication.digest) return 'withheld'
+    if (approved.get(candidate.name) !== publication.digest) {
+      this.invalidate()
+      return 'withheld'
+    }
     try {
       const snapshot = await snapshotSkillDirectory(locator.directory, this.digestLimits, signal)
-      return snapshot.digest === publication.digest ? snapshot : 'withheld'
+      if (snapshot.digest === publication.digest) return snapshot
+      this.invalidate()
+      return 'withheld'
     } catch (error) {
       signal?.throwIfAborted()
       this.ctx.logger.warn(`third-party skill "${candidate.name}" withheld: ${errorMessage(error)}`)
+      this.invalidate()
       return 'withheld'
     }
   }
@@ -1267,7 +1273,7 @@ async function discoverRoot(
   scanState?: { incomplete: boolean },
 ): Promise<DiscoveredSkill[]> {
   const skills: DiscoveredSkill[] = []
-  const entries = await listSkillRootEntries(root, ctx)
+  const entries = await listSkillRootEntries(root, ctx, scanState)
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (root.skipSystem && entry.name === '.system') continue
     if (entry.name === DISABLED_DIR_NAME || entry.name === DISABLED_OVERRIDES_FILE) continue
@@ -1338,10 +1344,10 @@ async function discoverRoot(
   return skills
 }
 
-async function listSkillRootEntries(root: SkillRoot, ctx: Context): Promise<SkillRootEntry[]> {
+async function listSkillRootEntries(root: SkillRoot, ctx: Context, scanState?: { incomplete: boolean }): Promise<SkillRootEntry[]> {
   const fs = optionalFileSystem(ctx)
   if (fs !== undefined && root.trustedHost !== true) return await listSkillRootEntriesFromFileSystem(root, fs)
-  return await listSkillRootEntriesFromNode(root, ctx)
+  return await listSkillRootEntriesFromNode(root, ctx, scanState)
 }
 
 async function listSkillRootEntriesFromFileSystem(root: SkillRoot, fs: FileSystem): Promise<SkillRootEntry[]> {
@@ -1362,7 +1368,7 @@ function entryFromFs(entry: FsDirEntry): SkillRootEntry {
   return { name: entry.name, type: entry.type, path: entry.target.displayPath }
 }
 
-async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Promise<SkillRootEntry[]> {
+async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context, scanState?: { incomplete: boolean }): Promise<SkillRootEntry[]> {
   let entries
   try {
     entries = await readdir(root.path, { withFileTypes: true, encoding: 'utf8' })
@@ -1376,7 +1382,7 @@ async function listSkillRootEntriesFromNode(root: SkillRoot, ctx: Context): Prom
   const result: SkillRootEntry[] = []
   for (const entry of entries) {
     const path = join(root.path, entry.name)
-    const type = await nodeEntryKind(path, entry, ctx)
+    const type = await nodeEntryKind(path, entry, ctx, scanState)
     result.push({ name: entry.name, type: type ?? 'other', path })
   }
   return result
@@ -1650,7 +1656,12 @@ function fsReadErrorMessage(target: FsTarget, error: unknown): string {
   return `failed to read text file at ${target.displayPath}: ${errorMessage(error)}`
 }
 
-async function nodeEntryKind(fullPath: string, entry: { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean }, ctx: Context): Promise<'directory' | 'file' | undefined> {
+async function nodeEntryKind(
+  fullPath: string,
+  entry: { isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean },
+  ctx: Context,
+  scanState?: { incomplete: boolean },
+): Promise<'directory' | 'file' | undefined> {
   if (entry.isDirectory()) return 'directory'
   if (entry.isFile()) return 'file'
   /* v8 ignore next -- Non-file directory entries such as FIFOs are platform-specific and intentionally skipped. */
@@ -1663,6 +1674,8 @@ async function nodeEntryKind(fullPath: string, entry: { isDirectory(): boolean; 
     /* v8 ignore next -- The special-file symlink fixture relies on POSIX /dev/null. */
     return undefined
   } catch (error) {
+    // Only dangling symlinks are benign absences; I/O or permission failures leave discovery incomplete.
+    if (!isAbsentPathError(error) && scanState !== undefined) scanState.incomplete = true
     ctx.logger.warn(`skill entry ${fullPath} ignored: failed to follow symbolic link: ${errorMessage(error)}`)
     return undefined
   }

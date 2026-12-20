@@ -86,6 +86,17 @@ export interface InstalledMcpServerReceipt {
   readonly probed: boolean
   readonly toolCount?: number | undefined
   readonly probeError?: string | undefined
+  readonly existedBefore?: boolean | undefined
+}
+
+/** Prior workspace and filesystem state captured for one affected skill before writing. */
+export interface InstalledSkillPriorState {
+  readonly rowExisted: boolean
+  readonly dirExisted: boolean
+  readonly hadSkillMd: boolean
+  readonly priorDisabledFileExisted: boolean
+  readonly priorDisabled: boolean
+  readonly priorSkillText?: string | undefined
 }
 
 /** Per-skill installation receipt naming the written canonical path and SHA-256 digest. */
@@ -94,12 +105,21 @@ export interface InstalledSkillReceipt {
   readonly slug: string
   readonly path: string
   readonly digest: string
+  readonly existedBefore?: boolean | undefined
+  readonly prior?: InstalledSkillPriorState | undefined
+}
+
+/** Per-bundle prior-existence record returned alongside {@link UniversalInstallResult.installedBundles}. */
+export interface InstalledBundleChange {
+  readonly id: string
+  readonly existedBefore: boolean
 }
 
 /** Complete canonical installation receipt returned by {@link installUniversalExtension}. */
 export interface UniversalInstallResult {
   readonly track: NormalizedExtensionTrack
   readonly installedBundles: readonly string[]
+  readonly bundleChanges?: readonly InstalledBundleChange[] | undefined
   readonly installedMcpServers: readonly InstalledMcpServerReceipt[]
   readonly installedSkills: readonly InstalledSkillReceipt[]
   readonly warnings: readonly string[]
@@ -187,17 +207,21 @@ export function sanitizeServerName(raw: string): string {
     .replace(/^@[^/]+\//, '')
     .replace(/^[^/]+\//, '')
     .replace(/@[^/]+$/, '')
-  // Loop prefix/suffix stripping so repeated calls remain idempotent (e.g. io.example/mcp-server-mcp-weather -> weather).
+    .replace(/[^A-Za-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  // Normalize separators before looping and bound length inside the loop so dotted and long names reach a fixed point.
   let prev: string
   do {
     prev = stripped
     stripped = stripped
       .replace(/^(?:mcp-server-|server-mcp-|server-|mcp-)/i, '')
       .replace(/(?:-mcp-server|-mcp|-server)$/i, '')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32)
+      .replace(/^-+|-+$/g, '')
   } while (stripped !== prev)
-  const cleaned = stripped.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
-  if (cleaned !== '' && SERVER_NAME_PATTERN.test(cleaned)) return cleaned.toLowerCase()
-  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32)
+  if (stripped !== '' && SERVER_NAME_PATTERN.test(stripped)) return stripped.toLowerCase()
+  const fallback = raw.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/^-+|-+$/g, '')
   return fallback !== '' && SERVER_NAME_PATTERN.test(fallback) ? fallback.toLowerCase() : 'mcp-server'
 }
 
@@ -1615,7 +1639,8 @@ async function installNormalizedMcpServers(
   },
 ): Promise<{ readonly receipts: InstalledMcpServerReceipt[]; readonly patches: EntityPatch[] }> {
   const { ctx, domain } = env
-  const receipts: InstalledMcpServerReceipt[] = []
+  const receiptsById = new Map<string, InstalledMcpServerReceipt>()
+  const priorConnectorExisted = new Map<string, boolean>()
   const patches: EntityPatch[] = []
   const editor = readConfigEditor(ctx)
   const runtime = ctx.get('mcpResources')
@@ -1625,6 +1650,14 @@ async function installNormalizedMcpServers(
     const serverName = single && overrides.name !== undefined && overrides.name.trim() !== ''
       ? sanitizeServerName(overrides.name)
       : plan.serverName
+    const connectorId = `${CONNECTOR_PREFIX}${serverName}`
+    if (!priorConnectorExisted.has(serverName)) {
+      const existedInEditor = editor !== undefined && findMcpEntry(editor, serverName) !== undefined
+      const existedInTable = scopedTable(domain.table('connector_config'), actor.spaceId).get(serverName) !== undefined
+      const existedInCatalog = catalog.rows(actor.spaceId).some(item => item.id === connectorId && item['installed'] === true)
+      priorConnectorExisted.set(serverName, existedInEditor || existedInTable || existedInCatalog)
+    }
+    const existedBefore = priorConnectorExisted.get(serverName) === true
     const transport = single && overrides.transport !== undefined ? overrides.transport : plan.transport
     const auth = single && overrides.auth !== undefined ? overrides.auth : plan.auth
     const mergedEnv = { ...(plan.env ?? {}), ...(single ? overrides.env : undefined) }
@@ -1692,22 +1725,22 @@ async function installNormalizedMcpServers(
       }
     }
 
-    const connectorId = `${CONNECTOR_PREFIX}${serverName}`
     if (overrides.grantAgents !== false) {
       patches.push(...await grantMcpServerToActiveResidents(env, actor, serverName, catalog))
     }
     const out = await pluginOutcome(env, actor, catalog, connectorId)
     patches.push(...out.patches)
-    receipts.push({
+    receiptsById.set(connectorId, {
       id: connectorId,
       serverName,
       transport,
       probed,
       ...(toolCount === undefined ? {} : { toolCount }),
       ...(probeError === undefined ? {} : { probeError }),
+      existedBefore,
     })
   }
-  return { receipts, patches }
+  return { receipts: [...receiptsById.values()], patches }
 }
 
 async function installNormalizedSkills(
@@ -1726,7 +1759,8 @@ async function installNormalizedSkills(
 ): Promise<{ readonly receipts: InstalledSkillReceipt[]; readonly patches: EntityPatch[] }> {
   const { ctx, domain } = env
   const orsusHome = resolveOrsusHomeDir(options.orsusHome)
-  const receipts: InstalledSkillReceipt[] = []
+  const receiptsById = new Map<string, InstalledSkillReceipt>()
+  const priorSkillStates = new Map<string, InstalledSkillPriorState>()
   const patches: EntityPatch[] = []
   const single = skills.length === 1
   const explicitAgents = [...new Set(overrides.agents ?? [])]
@@ -1754,12 +1788,27 @@ async function installNormalizedSkills(
         approvedBy: actor.id,
       })
 
-    // Validate disabled overrides before mutating SKILL.md, and roll back only resources created or replaced here.
-    await assertDisabledSkillOverridesReadable(orsusHome)
+    // Validate disabled overrides before mutating SKILL.md, and capture prior state only for this affected slug.
+    const priorDisabledFileExisted = existsSync(disabledOverridesPath(orsusHome))
+    const priorDisabledSet = await assertDisabledSkillOverridesReadable(orsusHome)
     const skillDir = canonicalSkillDir(plan.slug, orsusHome)
     const existingSkillFile = join(skillDir, 'SKILL.md')
     const dirExistedBefore = existsSync(skillDir)
-    const priorSkillText = existsSync(existingSkillFile) ? await readFile(existingSkillFile, 'utf8') : undefined
+    const hadSkillMdBefore = existsSync(existingSkillFile)
+    const priorSkillText = hadSkillMdBefore ? await readFile(existingSkillFile, 'utf8') : undefined
+    const existingRowBefore = scopedTable(domain.table('skill'), actor.spaceId).get(plan.slug)
+    const rowExistedBefore = existingRowBefore !== undefined
+    if (!priorSkillStates.has(plan.slug)) {
+      priorSkillStates.set(plan.slug, {
+        rowExisted: rowExistedBefore,
+        dirExisted: dirExistedBefore,
+        hadSkillMd: hadSkillMdBefore,
+        priorDisabledFileExisted,
+        priorDisabled: priorDisabledSet.has(plan.slug),
+        ...(rowExistedBefore || priorSkillText === undefined ? {} : { priorSkillText }),
+      })
+    }
+    const prior = priorSkillStates.get(plan.slug) as InstalledSkillPriorState
     const written = await writeCanonicalSkillFile({
       slug: plan.slug,
       description: plan.description,
@@ -1830,11 +1879,18 @@ async function installNormalizedSkills(
 
     const entity: WorkspaceEntity = skillRegistrar.entityOf(actor.spaceId, plan.slug, record)
     patches.push(putPatch(SKILL_KIND, entity))
-    receipts.push({ id: plan.slug, slug: plan.slug, path: skillPath, digest: plan.digest })
+    receiptsById.set(plan.slug, {
+      id: plan.slug,
+      slug: plan.slug,
+      path: skillPath,
+      digest: plan.digest,
+      existedBefore: prior.rowExisted,
+      prior,
+    })
   }
 
   await skillCatalog.refresh()
-  return { receipts, patches }
+  return { receipts: [...receiptsById.values()], patches }
 }
 
 /**
@@ -1861,6 +1917,7 @@ export async function installUniversalExtension(
   const inspected = await inspectInternetExtension(input.source, options)
   const patches: EntityPatch[] = []
   const installedBundles: string[] = []
+  const bundleChangesById = new Map<string, InstalledBundleChange>()
   let installedMcpServers: InstalledMcpServerReceipt[] = []
   let installedSkills: InstalledSkillReceipt[] = []
   const warnings = [...inspected.warnings]
@@ -1868,6 +1925,12 @@ export async function installUniversalExtension(
   if (inspected.track === 'orsus-bundle') {
     const pm = env.ctx.get('pluginManager')
     if (pm === undefined) throw invalid('plugin.manager-absent')
+    const priorBundles = new Set<string>()
+    if (typeof pm.listBundles === 'function') {
+      for (const bundle of await pm.listBundles()) {
+        if (bundle.installed) priorBundles.add(bundle.name)
+      }
+    }
     const spec = inspected.bundleSpec ?? inspected.source
     const change = await translate(() => pm.installBundle(spec))
     if (change.pendingBuilds !== undefined && change.pendingBuilds.length > 0) {
@@ -1877,7 +1940,10 @@ export async function installUniversalExtension(
       throw invalid('plugin.change-failed', { target: inspected.name, detail: change.error?.code ?? change.application })
     }
     const finalId = change.bundle ?? inspected.name
-    installedBundles.push(finalId)
+    if (!bundleChangesById.has(finalId)) {
+      installedBundles.push(finalId)
+      bundleChangesById.set(finalId, { id: finalId, existedBefore: priorBundles.has(finalId) })
+    }
     const out = await pluginOutcome(env, actor, catalog, finalId)
     patches.push(...out.patches)
   }
@@ -1902,6 +1968,7 @@ export async function installUniversalExtension(
     result: {
       track: inspected.track,
       installedBundles,
+      bundleChanges: [...bundleChangesById.values()],
       installedMcpServers,
       installedSkills,
       warnings,

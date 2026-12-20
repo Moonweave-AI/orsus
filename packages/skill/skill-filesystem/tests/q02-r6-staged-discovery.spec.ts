@@ -9,7 +9,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const fsHook = vi.hoisted(() => ({
   failRealpathSync: undefined as ((target: string) => Error | undefined) | undefined,
+  failStat: undefined as ((target: string) => Error | undefined) | undefined,
 }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>()
+  return {
+    ...actual,
+    stat: (async (...args: Parameters<typeof actual.stat>) => {
+      const target = typeof args[0] === 'string' ? args[0] : ''
+      const injected = fsHook.failStat?.(target)
+      if (injected !== undefined) throw injected
+      return await actual.stat(...args)
+    }) as typeof actual.stat,
+  }
+})
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>()
@@ -33,6 +47,7 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   fsHook.failRealpathSync = undefined
+  fsHook.failStat = undefined
   while (tempDirs.length > 0) {
     await rm(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -151,6 +166,94 @@ describe('staged-trash discovery fail-closed guards (Q02-R4-SKILL-STAGED-DISCOVE
       expect(snapEio.complete).toBe(false)
       fsHook.failRealpathSync = undefined
       expect((await ctx.skills.snapshot()).skills.map(item => item.name)).toContain('healthy')
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('marks transient symlink stat EIO as incomplete and recovers without explicit invalidation while ignoring dangling ENOENT symlinks', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'skill-r8-sym-eio-'))
+    tempDirs.push(home)
+    const dshHome = join(home, '.orsus')
+    const skillsDir = join(dshHome, 'skills')
+    const targetDir = join(home, 'alpha-target')
+    await mkdir(skillsDir, { recursive: true })
+    await mkdir(targetDir, { recursive: true })
+    await writeFile(join(targetDir, 'SKILL.md'), '---\nname: alpha\ndescription: Alpha\n---\n\nAlpha body\n', 'utf8')
+    const sym = join(skillsDir, 'alpha')
+    await symlink(targetDir, sym)
+    // Dangling symlink (ENOENT) must stay benign when healthy.
+    await symlink(join(home, 'missing-target'), join(skillsDir, 'dangling'))
+
+    let fail = true
+    fsHook.failStat = target => (fail && target === sym ? Object.assign(new Error('EIO: symlink stat'), { code: 'EIO' }) : undefined)
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    await ctx.plugin(SkillFileSystem, { dshHome, agentsHome: join(home, '.agents'), watch: false })
+    try {
+      const snap1 = await ctx.skills.snapshot()
+      expect(snap1.skills).toEqual([])
+      expect(snap1.complete).toBe(false)
+
+      // Clearing the fault recovers alpha on the very next snapshot without explicit invalidation.
+      fail = false
+      const snap2 = await ctx.skills.snapshot()
+      expect(snap2.complete).toBe(true)
+      expect(snap2.skills.map(item => item.name)).toEqual(['alpha'])
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('invalidates cached catalog when approval/digest verification withholds a changed third-party skill (Q02-R8-WITHHELD-SKILL-CACHE)', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'skill-r8-third-party-'))
+    tempDirs.push(home)
+    const dshHome = join(home, '.orsus')
+    const thirdPartyRoot = join(home, 'third-party')
+    const skillDir = join(thirdPartyRoot, 'acme-tool')
+    await mkdir(join(skillDir, 'references'), { recursive: true })
+    await writeFile(
+      join(skillDir, 'SKILL.md'),
+      '---\nname: acme-tool\ndescription: Third-party tool.\nmetadata:\n  publisher: acme\n  version: "1.0.0"\n---\n\nRun.\n',
+      'utf8',
+    )
+    await writeFile(join(skillDir, 'references', 'note.md'), 'approved-v1', 'utf8')
+
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    ctx.skills.registerReviewAuthority({
+      confirm: () => ({ kind: 'human', via: 'command', sessionId: 's1', commandId: 'c1' }),
+    })
+    await ctx.plugin(SkillFileSystem, {
+      dshHome,
+      agentsHome: join(home, '.agents'),
+      watch: false,
+      includeDefaultRoots: false,
+      thirdPartySkillDirs: [thirdPartyRoot],
+      reviewLedgerPath: join(dshHome, 'ledger', 'reviews.jsonl'),
+      reviewKeyPath: join(dshHome, 'keys', 'review.key'),
+    })
+    try {
+      const [pending] = await ctx.skills.pendingReviews()
+      expect(pending?.name).toBe('acme-tool')
+      await ctx.skills.review({ action: 'approve', name: 'acme-tool', digest: pending!.publication.digest })
+      expect((await ctx.skills.snapshot()).skills.map(item => item.name)).toEqual(['acme-tool'])
+      expect(await ctx.skills.readResource('acme-tool', 'references/note.md')).toBe('approved-v1')
+
+      // Missing optional resource must NOT invalidate the catalog cache.
+      let changeCount = 0
+      ctx.on('skills/change', () => { changeCount += 1 })
+      expect(await ctx.skills.readResource('acme-tool', 'references/absent.md')).toBeUndefined()
+      expect(changeCount).toBe(0)
+
+      // Tampering with only a bundled reference file causes readResource to withhold bytes AND invalidate cache.
+      await writeFile(join(skillDir, 'references', 'note.md'), 'tampered-v2', 'utf8')
+      expect(await ctx.skills.readResource('acme-tool', 'references/note.md')).toBeUndefined()
+      expect(changeCount).toBeGreaterThanOrEqual(1)
+      const afterTamper = await ctx.skills.snapshot()
+      expect(afterTamper.complete).toBe(true)
+      expect(afterTamper.skills).toEqual([])
+      expect((await ctx.skills.pendingReviews()).find(entry => entry.name === 'acme-tool')?.state).toBe('changed')
     } finally {
       await ctx.fiber.dispose()
     }

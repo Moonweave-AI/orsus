@@ -187,7 +187,7 @@ describe('X08 canonical installer rollback and validation', () => {
     await expect(installer.install(requestOf('agent', updateEntry), new AbortController().signal))
       .rejects.toThrow('inbox offline')
     expect(await readFile(join(existingDir, 'SKILL.md'), 'utf8')).toBe('old-skill-body')
-    expect(await readFile(join(skillsDir, '.disabled.json'), 'utf8')).toBe('["alpha-skill"]\n')
+    expect(JSON.parse(await readFile(join(skillsDir, '.disabled.json'), 'utf8'))).toEqual(['alpha-skill'])
     expect(reloaded.length).toBeGreaterThanOrEqual(4)
 
     const freshEntry: CapabilityEntry = {
