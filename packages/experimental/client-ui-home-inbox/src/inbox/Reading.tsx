@@ -5,7 +5,6 @@ import {
   IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Button,
 } from '@moonweaveai/orsus-client-ui-primitives'
 import type { InboxEntity, PersonEntity } from './kinds.ts'
-import type { ApprovalCards } from './approval-cards.ts'
 import { SnoozeMenu } from './Snooze.tsx'
 import {
   agoLabel, categoryLabel, inboxCategoryOf, isAck, isSnoozed, kindLabel, scopeLabel,
@@ -54,8 +53,6 @@ export interface ReadingProps extends InboxActionHandlers {
   readonly onClose: () => void
   /** Select the previous or next item. */
   readonly onStep: (direction: -1 | 1) => void
-  /** Deprecated legacy prop retained for API compatibility. */
-  readonly cards?: ApprovalCards | undefined
 }
 
 /** Display name of a person, marked when retired. */

@@ -93,9 +93,7 @@ export function Rail(props: RailProps) {
             aria-expanded={!collapsed} onClick={onToggle} />
         )}
         <h1>{t('messages')}</h1>
-        {collapsed
-          ? <IconButton icon={IconNewChatOutlineRegular} label={t('new')} onClick={onNew} />
-          : <Button variant="secondary" size="sm" icon={<IconNewChatOutlineRegular size={16} />} kbd="⌘N" onClick={onNew}>{t('new')}</Button>}
+        <IconButton icon={IconNewChatOutlineRegular} label={t('new')} onClick={onNew} />
       </div>
       <div className={`${css.field} ${css.search}`}>
         <IconSearchOutlineRegular size={14} />

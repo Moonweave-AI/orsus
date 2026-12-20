@@ -21,8 +21,6 @@ export interface InboxHostProps {
   readonly refetch: () => Promise<void>
   /** Open the work session of a failed run. */
   readonly onOpenSession?: ((sessionId: string) => void) | undefined
-  /** Open the page of agent allowances. */
-  readonly onOpenAllowances?: (() => void) | undefined
   /** Open the notification settings. */
   readonly onOpenNotifications?: (() => void) | undefined
   /** Subscribe to an external request to focus a specific Inbox item id. */
@@ -63,7 +61,7 @@ export function failureText(result: StoreResult, t: InboxTranslate): string | un
  * @returns the page.
  */
 export function InboxHost({
-  t, useInbox, useItems, usePeople, act, refetch, onOpenSession, onOpenAllowances, onOpenNotifications, onFocusItem, clock = Date.now,
+  t, useInbox, useItems, usePeople, act, refetch, onOpenSession, onOpenNotifications, onFocusItem, clock = Date.now,
 }: InboxHostProps) {
   const status = useInbox((view): InboxLoadState => view.status === 'error' ? 'error' : view.status === 'ready' ? 'ready' : 'loading')
   const items = useItems(all => all)
@@ -92,7 +90,7 @@ export function InboxHost({
     <>
       <InboxPage t={t} status={status} items={items} people={people} now={now} selectedId={selectedId} onSelect={setSelectedId}
         onRetry={() => { void refetch() }} onOpenSession={onOpenSession}
-        onOpenAllowances={onOpenAllowances} onOpenNotifications={onOpenNotifications}
+        onOpenNotifications={onOpenNotifications}
         onAllow={(id, scope) => run('allowRequest', { id, scope })}
         onDeny={id => run('denyRequest', { id })}
         onAnswer={(id, answer) => run('answerInbox', {

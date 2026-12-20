@@ -82,12 +82,11 @@ describe('sort and menus', () => {
   })
 
   it('offers More only with notification settings and never shows agent allowances', () => {
-    const onOpenAllowances = vi.fn()
     const onOpenNotifications = vi.fn()
     setup([item('a')])
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
     cleanup()
-    setup([item('a')], { onOpenAllowances, onOpenNotifications })
+    setup([item('a')], { onOpenNotifications })
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     expect(screen.queryByRole('menuitem', { name: /allowances/i })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Notification settings' }))

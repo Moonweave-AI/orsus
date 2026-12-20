@@ -98,7 +98,7 @@ export function ThreadHeader({
           <IconButton icon={IconPanelLeftOutlineRegular} label={t('openConversations')} onClick={onOpenRail} />
         </span>
       )}
-      <ConvFace group={group} dir={dir} self={self} large />
+      <span className={css.thFace}><ConvFace group={group} dir={dir} self={self} large /></span>
       <div className={`${css.grow} ${css.col}`} style={{ gap: 1 }}>
         <div className={css.ttl}>
           <span className={css.trunc}>{name}</span>{peerKind === 'agent' && <Badge v="outline">{t('agent')}</Badge>}

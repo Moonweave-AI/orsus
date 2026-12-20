@@ -10,7 +10,7 @@ import { InboxPage, type InboxPageProps } from '../src/inbox/InboxPage.tsx'
 import { createInboxContainer } from '../src/inbox/container.ts'
 import { failureText } from '../src/inbox/InboxHost.tsx'
 import { en, zh } from '../src/inbox/locales.ts'
-import { INBOX_CATEGORIES, categoryLabel, inboxCategoryOf, isWorkspaceInboxItem, snoozePresets, tabOf } from '../src/inbox/model.ts'
+import { INBOX_CATEGORIES, categoryLabel, inboxCategoryOf, isRuntimePermissionItem, isWorkspaceInboxItem, snoozePresets, tabOf } from '../src/inbox/model.ts'
 
 afterEach(cleanup)
 
@@ -86,6 +86,47 @@ describe('domain filtering and states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /All/ }))
     expect(screen.getByText('Task CAN-1 updated')).toBeTruthy()
+  })
+
+  it('excludes every runtime permission predicate from Inbox rows, tabs, counts, and category pills even when tagged with a workspace category', () => {
+    const runtimeItems: readonly InboxEntity[] = [
+      item('rp-kind', { kind: 'approval', category: 'task', task: 'CAN-10', title: 'Runtime kind approval' }),
+      item('rp-tool', {
+        kind: 'info', category: 'task', task: 'CAN-11', title: 'Runtime toolCall request',
+        toolCall: { toolName: 'bash', arguments: '{"command":"rm -rf /tmp/x"}', sessionId: 's1' },
+      }),
+      item('rp-draft', { kind: 'decision', category: 'project', project: 'p1', title: 'Draft: delete_file' }),
+      item('rp-session', { kind: 'decision', category: 'task', basis: 'session-approval:s1:1', title: 'Session approval gate' }),
+      item('rp-autonomy', { kind: 'info', category: 'goal', basis: 'autonomy:shell', title: 'Autonomy grant prompt' }),
+      item('rp-action', {
+        kind: 'info', category: 'calendar', basis: 'workspace-action:cal-1', title: 'Workspace action gate', dismissed: true,
+      }),
+    ]
+    const taskItem = item('ws-task', { category: 'task', task: 'CAN-1', title: 'Task review ready', unread: true })
+
+    for (const candidate of runtimeItems) {
+      expect(isRuntimePermissionItem(candidate)).toBe(true)
+      expect(isWorkspaceInboxItem(candidate)).toBe(false)
+    }
+
+    setup([...runtimeItems, taskItem])
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs).toHaveLength(3)
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Open1', 'Snoozed', 'Done'])
+    expect(screen.getByText('1 waiting on you')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /All/ }).textContent).toBe('All1')
+    expect(screen.getByRole('button', { name: /Tasks/ }).textContent).toBe('Tasks1')
+    for (const candidate of runtimeItems) {
+      expect(screen.queryByText(candidate.title)).toBeNull()
+    }
+    expect(screen.getByText('Task review ready')).toBeTruthy()
+
+    // Mark all read is accessible in More when open items have unread state.
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('menuitem', { name: 'Mark all read' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: /Done/ }))
+    expect(screen.queryByText('Workspace action gate')).toBeNull()
   })
 
   it('shows Inbox zero when only non-domain items or no items exist (Empty)', () => {
