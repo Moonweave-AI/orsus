@@ -280,6 +280,40 @@ describe('CU-11 / BT-3 / DK-7 Settings -> Computer use slot and subsections', ()
     expect(getComputerUseSettings).toHaveBeenLastCalledWith(sid('next'), expect.any(AbortSignal))
   })
 
+  it('settles to loadFailed instead of stalling when getComputerUseSettings is absent or resolveSessionId hangs', async () => {
+    const resolveNever = vi.fn<() => Promise<typeof SESSION>>(() => new Promise(() => {}))
+    const absent = render(
+      <ComputerUseSettingsSection
+        useMountedSession={select => select(undefined)}
+        remote={new FakeRemote()}
+        resolveSessionId={resolveNever}
+        t={makeTranslator(en)}
+      />,
+    )
+    await absent.findByText(en['settings.loadFailed'])
+    expect(resolveNever).not.toHaveBeenCalled()
+    absent.unmount()
+
+    vi.useFakeTimers()
+    try {
+      const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()
+      const remote = Object.assign(new FakeRemote(), { getComputerUseSettings })
+      const view = render(
+        <ComputerUseSettingsSection
+          useMountedSession={select => select(undefined)}
+          remote={remote}
+          resolveSessionId={resolveNever}
+          t={makeTranslator(en)}
+        />,
+      )
+      await act(async () => { await vi.advanceTimersByTimeAsync(2_100) })
+      expect(view.getByText(en['settings.loadFailed'])).toBeTruthy()
+      expect(view.getByRole('button', { name: en['settings.retry'] })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('disables unavailable voice modes and never claims a failed provider change was saved', async () => {
     const snap = makeSettingsSnapshot()
     const getComputerUseSettings = vi.fn<NonNullable<EnvironmentViewRemote['getComputerUseSettings']>>()

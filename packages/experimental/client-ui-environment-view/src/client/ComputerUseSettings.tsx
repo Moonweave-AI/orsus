@@ -114,6 +114,8 @@ function permissionLabelKey(id: ScreenPermissionItem['id']): EnvironmentViewKey 
   }
 }
 
+const SETTINGS_LOAD_TIMEOUT_MS = 2_000
+
 /**
  * Render `Settings › Computer use` (`Browser`, `Full screen`, and `Agents' computers`).
  * @param props - Remote client, session resolver, optional OS settings opener, and bound locale translator.
@@ -127,16 +129,32 @@ export function ComputerUseSettingsSection(props: ComputerUseSettingsProps): Rea
 
   useEffect(() => {
     let active = true
+    if (remote.getComputerUseSettings === undefined) {
+      setTarget({ remote, mounted, id: null })
+      return () => { active = false }
+    }
+    const timer = setTimeout(() => {
+      if (active) setTarget({ remote, mounted, id: null })
+    }, SETTINGS_LOAD_TIMEOUT_MS)
     const resolve = async () => {
       try {
         const id = mounted ?? await resolveSessionId()
-        if (active) setTarget(old => old?.remote === remote && old.mounted === mounted && old.id === id ? old : { remote, mounted, id })
+        if (active) {
+          clearTimeout(timer)
+          setTarget(old => old?.remote === remote && old.mounted === mounted && old.id === id ? old : { remote, mounted, id })
+        }
       } catch {
-        if (active) setTarget({ remote, mounted, id: null })
+        if (active) {
+          clearTimeout(timer)
+          setTarget({ remote, mounted, id: null })
+        }
       }
     }
     void resolve()
-    return () => { active = false }
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
   }, [attempt, mounted, remote, resolveSessionId])
 
   if (target?.remote !== remote || target.mounted !== mounted || target.id === null) {
@@ -198,6 +216,13 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     const { signal } = controller
     setLoading(true)
     setLoadFailed(false)
+    const timer = setTimeout(() => {
+      controller.abort()
+      setLoadFailed(true)
+      setLoading(false)
+    }, SETTINGS_LOAD_TIMEOUT_MS)
+    const onAbort = (): void => { clearTimeout(timer) }
+    signal.addEventListener('abort', onAbort, { once: true })
     try {
       const result = await remote.getComputerUseSettings?.(sessionId, signal)
       if (signal.aborted) return
@@ -206,6 +231,8 @@ function SessionSettings(props: ComputerUseSettingsProps & { readonly sessionId:
     } catch {
       if (!signal.aborted) setLoadFailed(true)
     } finally {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', onAbort)
       if (!signal.aborted) setLoading(false)
     }
   }, [remote, sessionId, syncDrafts])

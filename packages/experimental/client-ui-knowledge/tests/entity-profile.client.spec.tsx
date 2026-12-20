@@ -30,8 +30,12 @@ it('shows distinct instructions for an empty entity directory and source list', 
   const port = makeStubKnowledgePort({}, { snapshot: { ...snapshot, entitySummaries: [] } })
   render(<MemoryExplorer port={port} lease={new AbortController().signal} t={t} />)
   for (const section of ['entities', 'sources'] as const) {
-    const button = await screen.findByRole('button', { name: new RegExp(en[`memory.nav.${section}`]) })
-    await act(async () => { fireEvent.click(button) })
+    const control = await waitFor(() => {
+      const found = document.querySelector(`[data-memory-nav="${section}"]`)
+      if (found === null) throw new Error(`Missing nav control for ${section}`)
+      return found
+    })
+    await act(async () => { fireEvent.click(control) })
     expect(await screen.findByText(en[`memory.${section}.empty`])).toBeTruthy()
     expect(screen.queryByText(en['memory.graph.empty'])).toBeNull()
   }

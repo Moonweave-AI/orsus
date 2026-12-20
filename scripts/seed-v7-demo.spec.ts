@@ -60,6 +60,17 @@ describe('seed-v7-demo', () => {
     expect(summary.goals).toBe(5)
     expect(summary.sessions).toBe(2)
     expect(summary.inboxItems).toBe(11)
+    expect(summary.memories).toBe(5)
+
+    const memDbPath = join(dir, 'memory', 'agent-memory.sqlite')
+    expect(existsSync(memDbPath)).toBe(true)
+    const memDb = new DatabaseSync(memDbPath, { readOnly: true })
+    try {
+      const countRow = memDb.prepare('SELECT count(*) AS cnt FROM fact_versions').get() as { cnt: number }
+      expect(countRow.cnt).toBeGreaterThanOrEqual(5)
+    } finally {
+      memDb.close()
+    }
 
     const desktopManifest = JSON.parse(readFileSync(join(dir, 'profiles', 'desktop', 'package.json'), 'utf8')) as {
       orsus: { profile: { bundles: string[] } }
