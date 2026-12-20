@@ -65,9 +65,6 @@
     },
     "@moonweaveai/orsus-skill": {
       "optional": true
-    },
-    "@moonweaveai/orsus-tools": {
-      "optional": true
     }
   },
   "devDependencies": {

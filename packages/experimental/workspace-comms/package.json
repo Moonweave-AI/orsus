@@ -55,17 +55,6 @@
     "@moonweaveai/orsus-tools": "workspace:*",
     "@moonweaveai/orsus-user-questions": "workspace:*"
   },
-  "peerDependenciesMeta": {
-    "@moonweaveai/orsus-experimental-agent-bus": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-llm": {
-      "optional": true
-    },
-    "@moonweaveai/orsus-tools": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@moonweaveai/cordis": "workspace:~",
     "@moonweaveai/orsus-agent": "workspace:*",

@@ -102,9 +102,6 @@
     },
     "@moonweaveai/orsus-workspace": {
       "optional": true
-    },
-    "@moonweaveai/orsus-user-approval": {
-      "optional": true
     }
   },
   "devDependencies": {

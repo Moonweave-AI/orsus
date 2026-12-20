@@ -61,9 +61,6 @@
     "@moonweaveai/orsus-experimental-autonomy": {
       "optional": true
     },
-    "@moonweaveai/orsus-experimental-resident": {
-      "optional": true
-    },
     "@moonweaveai/orsus-experimental-taint": {
       "optional": true
     }
