@@ -732,7 +732,7 @@ describe('Q03 R03 memory authority regressions', () => {
               statement: 'Must not commit cancelled r2.',
               valid_from: '2026-12-01T12:01:00.000Z',
               valid_to: null,
-              citations: [0],
+              unit_indices: [0],
               relations: [],
             }],
           }
@@ -906,8 +906,8 @@ describe('Q03 R03 memory authority regressions', () => {
         factSourceSeqs: [[5, 6], [5, 7]],
       },
       facts: [
-        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'internal' },
-        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'internal' },
+        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'untrusted' },
+        { statement: 'Recurring pump check.', entities: ['Pump'], validFrom: new Date('2026-12-01T10:00:00.000Z'), trust: 'untrusted' },
       ],
     })
     expect(new Set(receipt.facts).size).toBe(2)
@@ -1047,5 +1047,222 @@ describe('Q03 R03 memory authority regressions', () => {
     const afterWorker = await storage.getJob({ tenant_id: tenantId, job_id: cancelledJobId, namespaces: [namespace] })
     expect(afterWorker?.status).toBe('dead')
     expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 2)).toBe(false)
+  })
+
+  it('Q03-R03-003 strips cancelled earlier observation text from recent_context before model inference', async () => {
+    const tenantId = 'tenant-q03-ctx-fence'
+    const namespace = 'team:q03-ctx-fence' as QualifiedNamespace
+    const sessionId = 'q03-ctx-fence-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-ctx', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const seenPrompts: string[] = []
+    let firstJobId = ''
+    const { pipeline } = createTestPipeline({
+      storage,
+      config: { retain: { window_max_spans: 1, recent_context_units: 2, max_parallel_windows: 1 } },
+      modelOptions: {
+        customJsonHandler: async (input) => {
+          const serialized = JSON.stringify(input)
+          seenPrompts.push(serialized)
+          if (seenPrompts.length === 1 && firstJobId.length > 0) {
+            await pipeline.cancelJob(principal, firstJobId)
+          }
+          return { episodes: [], assertions: [] }
+        },
+      },
+    })
+    onTestFinished(() => { storage.close() })
+
+    const first = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'ctx-1',
+      idempotency_key: 'ctx-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'SECRET_CANCELLED_CONTEXT_MARKER.',
+    })
+    firstJobId = first.segmentation_job_id ?? ''
+    await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'ctx-2',
+      idempotency_key: 'ctx-2',
+      event_time: '2026-12-01T10:01:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'LIVE_WINDOW_TWO_CONTENT.',
+    })
+    await expect(pipeline.flushSession(principal, { namespace, session_id: sessionId }))
+      .rejects.toMatchObject({ code: 'SOURCE_REVOKED' })
+    expect(seenPrompts).toHaveLength(2)
+    expect(seenPrompts[1]).toContain('LIVE_WINDOW_TWO_CONTENT.')
+    expect(seenPrompts[1]).not.toContain('SECRET_CANCELLED_CONTEXT_MARKER.')
+  })
+
+  it('Q03-R2-R03-005 rolls back reconciled facts if receipt check fails inside the atomic commit transaction', async () => {
+    const tenantId = 'tenant-q03-atomic-receipt'
+    const namespace = 'team:q03-atomic-receipt' as QualifiedNamespace
+    const sessionId = 'q03-atomic-receipt-session'
+    const principal = makePrincipal(tenantId, [namespace], { principalId: 'q03-atomic', actorType: 'service' })
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({ storage })
+    onTestFinished(() => { storage.close() })
+
+    const obs = await pipeline.ingest(principal, {
+      namespace,
+      session_id: sessionId,
+      source_id: 'chat',
+      source_event_id: 'atom-1',
+      idempotency_key: 'atom-1',
+      event_time: '2026-12-01T10:00:00.000Z',
+      speaker_id: 'alice',
+      speaker_role: 'user',
+      content: 'Atomic receipt rollback canary.',
+    })
+    await storage.saveRetainCheckpoint(
+      {
+        tenant_id: tenantId,
+        namespace,
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_owner: 'writer-atom',
+        reservation_expires_at: '2099-01-01T00:00:00.000Z',
+        completed_memcell_ids: null,
+      },
+      { expected_scope_epoch: 0, observation_ids: [obs.observation_id] },
+    )
+    // Supply a mismatched receipt (missing seq 1) -> must reject AND leave zero committed facts/episodes.
+    await expect(storage.commitV9ExtractionAndReconciliation({
+      tenant_id: tenantId,
+      namespace,
+      expected_scope_epoch: 0,
+      source_observation_ids: [obs.observation_id],
+      episodes: [{
+        episode_id: 'ep_rollback_005',
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        valid_from: '2026-12-01T10:00:00.000Z',
+        valid_to: null,
+        narrative_text: 'Must roll back',
+        support_groups: [],
+      }],
+      actions: [{
+        kind: 'ADD',
+        fact_id: 'fact_rollback_005',
+        statement: 'Must roll back fact',
+        valid_from: '2026-12-01T10:00:00.000Z',
+        valid_to: null,
+        relations: [],
+        source_refs: [{
+          observation_id: obs.observation_id,
+          start: 0,
+          end: 6,
+          source_content_hash: obs.content_sha256,
+          original_source_id: obs.observation_id,
+          evidence_family_id: obs.observation_id,
+        }],
+      }],
+      now_iso: '2026-12-01T10:05:00.000Z',
+      checkpoint_completion: {
+        session_id: sessionId,
+        seq_start: 1,
+        seq_end: 1,
+        passage_target_tokens: 100,
+        passage_max_tokens: 200,
+        reservation_token: 'writer-atom',
+        source_receipt: {
+          schema_version: 'retain-window-sources.v2',
+          seq_start: 1,
+          seq_end: 1,
+          source_dispositions: [],
+        },
+      },
+    })).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    expect(await storage.listFacts({ tenant_id: tenantId, namespaces: [namespace], limit: 10 })).toEqual([])
+    expect(await storage.hasRetainSourceReceiptForSequence(tenantId, namespace, sessionId, 1)).toBe(false)
+  })
+
+  it('Q03-R2-R03-008 rejects runtime internal trust and Q03-R3-R03-014 includes clientId, metadata, and speakerIdentityKind in digest', async () => {
+    const storage = createEmbeddedMemoryStorage({ dbPath: ':memory:' })
+    const { pipeline } = createTestPipeline({ storage })
+    const ctx = new Context()
+    const memory = new MemoryPipelineServiceAdapter(ctx, { pipeline, tenantId: 'default' })
+    onTestFinished(async () => {
+      await ctx.fiber.dispose()
+      storage.close()
+    })
+
+    const resident = ResidentId('q03-digest-owner')
+    const session = SessionId('q03-digest-session')
+    const base = {
+      id: ExtractionId('q03-digest-extract'),
+      episode: { resident, session, fromSeq: 1, toSeq: 1, summary: 'Digest check.', commitments: [] },
+      evidence: {
+        sources: [{
+          seq: 1,
+          at: new Date('2026-12-01T10:00:00.000Z'),
+          speaker: 'alice',
+          speakerIdentityKind: 'declared' as const,
+          role: 'user' as const,
+          text: 'Metadata canary.',
+        }],
+        factSourceSeqs: [[1]],
+      },
+      facts: [{
+        statement: 'Check metadata digest.',
+        entities: ['Digest'],
+        validFrom: new Date('2026-12-01T10:00:00.000Z'),
+        trust: 'untrusted' as const,
+        clientId: 'client-a',
+        metadata: { a: 1, nested: { x: true, y: 2 } },
+      }],
+    }
+
+    // Runtime trust === 'internal' must be refused even if bypassed at runtime.
+    const internalBypass = {
+      ...base,
+      id: ExtractionId('q03-internal-rejected'),
+      facts: [{ ...base.facts[0]!, trust: 'internal' as const }],
+    }
+    // @ts-expect-error Verify runtime boundary refuses legacy 'internal' trust values.
+    await expect(memory.commitExtraction(internalBypass))
+      .rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+
+    const receipt = await memory.commitExtraction(base)
+    expect(receipt.facts).toHaveLength(1)
+    // Reordered nested object keys keep the exact same digest.
+    const reordered = {
+      ...base,
+      facts: [{ ...base.facts[0]!, metadata: { nested: { y: 2, x: true }, a: 1 } }],
+    }
+    await expect(memory.commitExtraction(reordered)).resolves.toEqual(receipt)
+    await expect(memory.verifyCommittedExtraction(reordered)).resolves.toBe(true)
+
+    // Mutating clientId, metadata, or speakerIdentityKind must fail both retry and verify.
+    const mutClient = { ...base, facts: [{ ...base.facts[0]!, clientId: 'client-b' }] }
+    await expect(memory.commitExtraction(mutClient)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+    await expect(memory.verifyCommittedExtraction(mutClient)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
+
+    const mutMeta = { ...base, facts: [{ ...base.facts[0]!, metadata: { a: 2, nested: { x: true, y: 2 } } }] }
+    await expect(memory.commitExtraction(mutMeta)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+    await expect(memory.verifyCommittedExtraction(mutMeta)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
+
+    const mutSpeaker = {
+      ...base,
+      evidence: {
+        ...base.evidence,
+        sources: [{ ...base.evidence.sources[0]!, speakerIdentityKind: 'role' as const }],
+      },
+    }
+    await expect(memory.commitExtraction(mutSpeaker)).rejects.toMatchObject({ code: 'MEMORY_INVALID_REQUEST' })
+    await expect(memory.verifyCommittedExtraction(mutSpeaker)).rejects.toMatchObject({ code: 'MEMORY_EXTRACTION_INCONSISTENT' })
   })
 })

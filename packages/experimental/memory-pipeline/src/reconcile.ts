@@ -8,6 +8,7 @@
  * @module @moonweaveai/orsus-experimental-memory-pipeline/src/reconcile
  */
 
+import { randomUUID } from 'node:crypto'
 import {
   normalizeV9EntityKey,
   type RetainSourceDisposition,
@@ -586,6 +587,8 @@ export async function reconcileExtractedWindowsSequentially(
     }
 
     // Reserve this window's checkpoint interval before committing or isolating a single-window failure.
+    const reservationOwner = randomUUID()
+    const reservationExpiresAt = new Date(Date.now() + deps.config.retain.worker_lease_ms).toISOString()
     const reserved = await deps.storage.saveRetainCheckpoint(
       {
         tenant_id: input.tenant_id,
@@ -595,6 +598,8 @@ export async function reconcileExtractedWindowsSequentially(
         seq_end: window.seq_end,
         passage_target_tokens: deps.config.retain.passage_target_tokens,
         passage_max_tokens: deps.config.retain.passage_max_tokens,
+        reservation_owner: reservationOwner,
+        reservation_expires_at: reservationExpiresAt,
         completed_memcell_ids: null,
       },
       {
@@ -605,7 +610,8 @@ export async function reconcileExtractedWindowsSequentially(
     )
     if (reserved.completed_memcell_ids !== null
       || reserved.seq_start !== window.seq_start
-      || reserved.seq_end !== window.seq_end) {
+      || reserved.seq_end !== window.seq_end
+      || (reserved.reservation_owner !== undefined && reserved.reservation_owner !== reservationOwner)) {
       throw new MemoryPipelineError({
         code: 'VERSION_CONFLICT',
         message: 'Another writer holds a different Retain window reservation for this session',
@@ -644,6 +650,7 @@ export async function reconcileExtractedWindowsSequentially(
           seq_end: window.seq_end,
           passage_target_tokens: deps.config.retain.passage_target_tokens,
           passage_max_tokens: deps.config.retain.passage_max_tokens,
+          reservation_owner: reservationOwner,
           completed_memcell_ids: [],
           completed_source_receipt: receipt,
           completed_source_summary: summary,
@@ -733,6 +740,7 @@ export async function reconcileExtractedWindowsSequentially(
           seq_end: window.seq_end,
           passage_target_tokens: deps.config.retain.passage_target_tokens,
           passage_max_tokens: deps.config.retain.passage_max_tokens,
+          reservation_owner: reservationOwner,
           completed_memcell_ids: [],
           completed_source_receipt: receipt,
           completed_source_summary: summary,
@@ -892,31 +900,6 @@ export async function reconcileExtractedWindowsSequentially(
       })
     }
 
-    const commitRes = await deps.storage.commitV9ExtractionAndReconciliation({
-      tenant_id: input.tenant_id,
-      namespace: input.namespace,
-      expected_scope_epoch: input.expected_scope_epoch,
-      expected_acl_version: input.expected_acl_version,
-      source_observation_ids: sourceObsIds,
-      episodes: outcome.episodes.map(toCommitEpisodeInput),
-      actions,
-      embedding_space_id: spaceId,
-      model_fingerprint: fingerprint,
-      model_run_id: modelRunIds[modelRunIds.length - 1] ?? null,
-      now_iso: nowIso,
-    })
-
-    for (const f of commitRes.added_facts) addedFacts.push(f)
-    for (const f of commitRes.updated_facts) updatedFacts.push(f)
-    for (const f of commitRes.extended_facts) extendedFacts.push(f)
-    for (const fid of commitRes.invalidated_fact_ids) invalidatedFactIds.push(fid)
-    episodesCommitted += commitRes.episodes.length
-    incidencesCreated += commitRes.incidences_created
-    incidencesClosed += commitRes.incidences_closed
-    passagesSuperseded += commitRes.passages_superseded
-    synthesesMarkedDirty += commitRes.syntheses_marked_dirty
-    committedTokens += window.total_tokens
-
     const windowHasDerivations = outcome.episodes.length > 0 || outcome.assertions.length > 0
     const dispositions: RetainSourceDisposition[] = seqs.map(sequence => ({
       sequence,
@@ -930,30 +913,44 @@ export async function reconcileExtractedWindowsSequentially(
       seq_end: window.seq_end,
       source_dispositions: dispositions,
     }
-    summary = accumulateSourceSummary(summary, receipt)
-    sourceReceipts.push(receipt)
-    const savedCompleted = await deps.storage.saveRetainCheckpoint(
-      {
-        tenant_id: input.tenant_id,
-        namespace: input.namespace,
+    const commitRes = await deps.storage.commitV9ExtractionAndReconciliation({
+      tenant_id: input.tenant_id,
+      namespace: input.namespace,
+      expected_scope_epoch: input.expected_scope_epoch,
+      expected_acl_version: input.expected_acl_version,
+      source_observation_ids: sourceObsIds,
+      episodes: outcome.episodes.map(toCommitEpisodeInput),
+      actions,
+      embedding_space_id: spaceId,
+      model_fingerprint: fingerprint,
+      model_run_id: modelRunIds[modelRunIds.length - 1] ?? null,
+      now_iso: nowIso,
+      checkpoint_completion: {
         session_id: input.session_id,
         seq_start: window.seq_start,
         seq_end: window.seq_end,
         passage_target_tokens: deps.config.retain.passage_target_tokens,
         passage_max_tokens: deps.config.retain.passage_max_tokens,
-        completed_memcell_ids: commitRes.episodes.map(e => e.episode_id),
-        completed_source_receipt: receipt,
-        completed_source_summary: summary,
+        reservation_token: reservationOwner,
+        source_receipt: receipt,
         unresolved_transition_count: cumulativeUnresolved,
         window_unresolved_transition_count: 0,
       },
-      {
-        expected_scope_epoch: input.expected_scope_epoch,
-        expected_acl_version: input.expected_acl_version,
-        observation_ids: sourceObsIds,
-      },
-    )
-    summary = savedCompleted.completed_source_summary ?? summary
+    })
+
+    for (const f of commitRes.added_facts) addedFacts.push(f)
+    for (const f of commitRes.updated_facts) updatedFacts.push(f)
+    for (const f of commitRes.extended_facts) extendedFacts.push(f)
+    for (const fid of commitRes.invalidated_fact_ids) invalidatedFactIds.push(fid)
+    episodesCommitted += commitRes.episodes.length
+    incidencesCreated += commitRes.incidences_created
+    incidencesClosed += commitRes.incidences_closed
+    passagesSuperseded += commitRes.passages_superseded
+    synthesesMarkedDirty += commitRes.syntheses_marked_dirty
+    committedTokens += window.total_tokens
+
+    summary = commitRes.completed_source_summary ?? accumulateSourceSummary(summary, receipt)
+    sourceReceipts.push(receipt)
   }
 
   return {

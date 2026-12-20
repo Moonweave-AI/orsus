@@ -1172,6 +1172,8 @@ export class EmbeddedMemoryStorage {
     const completion = colNullableString(row['completed_memcell_ids_json'])
     const plan = colNullableString(row['prepared_plan'])
     const planEpoch = row['prepared_scope_epoch']
+    const reservationOwner = colNullableString(row['reservation_owner'])
+    const reservationExpiresAt = colNullableString(row['reservation_expires_at'])
     const sourceReceipt = colNullableString(row['source_receipt_json'])
     const summary = colNullableString(row['visible_source_summary'])
     return {
@@ -1183,6 +1185,8 @@ export class EmbeddedMemoryStorage {
       passage_target_tokens: colNumber(row['passage_target_tokens']),
       passage_max_tokens: colNumber(row['passage_max_tokens']),
       ...(plan === null || typeof planEpoch !== 'number' ? {} : { prepared_plan: plan, prepared_scope_epoch: planEpoch }),
+      ...(reservationOwner === null ? {} : { reservation_owner: reservationOwner }),
+      ...(reservationExpiresAt === null ? {} : { reservation_expires_at: reservationExpiresAt }),
       ...(typeof row['unresolved_transition_count'] !== 'number' ? {}
         : { unresolved_transition_count: row['unresolved_transition_count'] }),
       ...(typeof row['window_unresolved_transition_count'] !== 'number' ? {}
@@ -1259,163 +1263,195 @@ export class EmbeddedMemoryStorage {
     fence: RetainMemCellFence,
   ): Promise<RetainCheckpoint> {
     this.#assertOpen()
+    return this.runInTransaction(() => this.#saveRetainCheckpointInTx(checkpoint, fence))
+  }
+
+  #saveRetainCheckpointInTx(
+    checkpoint: RetainCheckpoint,
+    fence: RetainMemCellFence,
+  ): RetainCheckpoint {
     const { tenant_id: tenantId, namespace, session_id: sessionId } = checkpoint
-    return this.runInTransaction(() => {
-      const scope = this.#ensureScopeInTx(tenantId, namespace, new Date().toISOString())
-      const scopeTombstone = queryOneRow(
+    const nowIso = new Date().toISOString()
+    const scope = this.#ensureScopeInTx(tenantId, namespace, nowIso)
+    const scopeTombstone = queryOneRow(
+      this.#db,
+      `SELECT 1 AS found FROM tombstones
+       WHERE tenant_id = ? AND target_type = 'scope' AND target_id = ?
+       LIMIT 1`,
+      tenantId,
+      namespace,
+    )
+    if (scope.deletion_epoch !== fence.expected_scope_epoch
+      || (fence.expected_acl_version !== undefined && scope.acl_version !== fence.expected_acl_version)
+      || scopeTombstone !== undefined
+      || fence.observation_ids.some(id => this.#isTombstonedInTx(tenantId, id))) {
+      throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Retain checkpoint sources changed')
+    }
+    const previous = this.#readRetainCheckpoint(tenantId, namespace, sessionId)
+    const isInitialPlan = previous === null && checkpoint.completed_memcell_ids === null && checkpoint.prepared_plan !== undefined
+    const updating = !isInitialPlan && (checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined)
+    const reservationExpired = (cp: RetainCheckpoint): boolean =>
+      cp.reservation_expires_at !== undefined && Date.parse(cp.reservation_expires_at) <= Date.parse(nowIso)
+    const hasUncancelledInRange = (rangeStart: number, rangeEnd: number, excludeStart?: number, excludeEnd?: number): boolean => {
+      if (rangeStart > rangeEnd) return false
+      return queryOneRow(
         this.#db,
-        `SELECT 1 AS found FROM tombstones
-         WHERE tenant_id = ? AND target_type = 'scope' AND target_id = ?
+        `SELECT 1 FROM observations o
+         WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+           AND o.sequence BETWEEN ? AND ?
+           AND (? IS NULL OR o.sequence < ? OR o.sequence > ?)
+           AND o.retention_status IN ('active', 'archived')
+           AND NOT EXISTS (
+             SELECT 1 FROM jobs j
+             WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+               AND j.job_type = 'segment' AND j.status = 'cancelled'
+               AND j.idempotency_key = 'retain:' || o.observation_id
+           )
          LIMIT 1`,
         tenantId,
         namespace,
-      )
-      if (scope.deletion_epoch !== fence.expected_scope_epoch
-        || (fence.expected_acl_version !== undefined && scope.acl_version !== fence.expected_acl_version)
-        || scopeTombstone !== undefined
-        || fence.observation_ids.some(id => this.#isTombstonedInTx(tenantId, id))) {
-        throw new EmbeddedMemoryError('SOURCE_REVOKED', 'Retain checkpoint sources changed')
-      }
-      const previous = this.#readRetainCheckpoint(tenantId, namespace, sessionId)
-      const isInitialPlan = previous === null && checkpoint.completed_memcell_ids === null && checkpoint.prepared_plan !== undefined
-      const updating = !isInitialPlan && (checkpoint.completed_memcell_ids !== null || checkpoint.prepared_plan !== undefined)
-      const hasUncancelledInRange = (rangeStart: number, rangeEnd: number, excludeStart?: number, excludeEnd?: number): boolean => {
-        if (rangeStart > rangeEnd) return false
-        return queryOneRow(
-          this.#db,
-          `SELECT 1 FROM observations o
-           WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
-             AND o.sequence BETWEEN ? AND ?
-             AND (? IS NULL OR o.sequence < ? OR o.sequence > ?)
-             AND o.retention_status IN ('active', 'archived')
-             AND NOT EXISTS (
+        sessionId,
+        rangeStart,
+        rangeEnd,
+        excludeStart ?? null,
+        excludeStart ?? null,
+        excludeEnd ?? null,
+      ) !== undefined
+    }
+    const previousIntervalCancelled = previous !== null
+      && previous.completed_memcell_ids === null
+      && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+      && queryOneRow(
+        this.#db,
+        `SELECT 1 FROM observations o
+         WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+           AND o.sequence BETWEEN ? AND ?
+           AND (
+             o.retention_status NOT IN ('active', 'archived')
+             OR EXISTS (
                SELECT 1 FROM jobs j
                WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
                  AND j.job_type = 'segment' AND j.status = 'cancelled'
                  AND j.idempotency_key = 'retain:' || o.observation_id
              )
-           LIMIT 1`,
-          tenantId,
-          namespace,
-          sessionId,
-          rangeStart,
-          rangeEnd,
-          excludeStart ?? null,
-          excludeStart ?? null,
-          excludeEnd ?? null,
-        ) !== undefined
+           )
+         LIMIT 1`,
+        tenantId,
+        namespace,
+        sessionId,
+        previous.seq_start,
+        previous.seq_end,
+      ) !== undefined
+    const validCancelledTransition = previous !== null && previousIntervalCancelled && (
+      checkpoint.completed_memcell_ids !== null
+        ? checkpoint.seq_start >= previous.seq_start
+          && checkpoint.seq_end <= previous.seq_end
+          && !hasUncancelledInRange(previous.seq_start, previous.seq_end, checkpoint.seq_start, checkpoint.seq_end)
+        : checkpoint.seq_start >= previous.seq_start
+          && !hasUncancelledInRange(previous.seq_start, checkpoint.seq_start - 1)
+    )
+    if (updating) {
+      if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
+        && !validCancelledTransition) {
+        throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint has advanced')
       }
-      const previousIntervalCancelled = previous !== null
-        && previous.completed_memcell_ids === null
-        && (previous.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
-        && queryOneRow(
-          this.#db,
-          `SELECT 1 FROM observations o
-           WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
-             AND o.sequence BETWEEN ? AND ?
-             AND (
-               o.retention_status NOT IN ('active', 'archived')
-               OR EXISTS (
-                 SELECT 1 FROM jobs j
-                 WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
-                   AND j.job_type = 'segment' AND j.status = 'cancelled'
-                   AND j.idempotency_key = 'retain:' || o.observation_id
-               )
-             )
-           LIMIT 1`,
-          tenantId,
-          namespace,
-          sessionId,
-          previous.seq_start,
-          previous.seq_end,
-        ) !== undefined
-      const validCancelledTransition = previous !== null && previousIntervalCancelled && (
-        checkpoint.completed_memcell_ids !== null
-          ? checkpoint.seq_start >= previous.seq_start
-            && checkpoint.seq_end <= previous.seq_end
-            && !hasUncancelledInRange(previous.seq_start, previous.seq_end, checkpoint.seq_start, checkpoint.seq_end)
-          : checkpoint.seq_start >= previous.seq_start
-            && !hasUncancelledInRange(previous.seq_start, Math.min(previous.seq_end, checkpoint.seq_start - 1))
-            && (checkpoint.seq_start <= previous.seq_end
-              || !hasUncancelledInRange(previous.seq_start, previous.seq_end))
-      )
-      if (updating) {
-        if ((previous?.seq_start !== checkpoint.seq_start || previous.seq_end !== checkpoint.seq_end)
-          && !validCancelledTransition) {
-          throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain checkpoint has advanced')
+      if (!validCancelledTransition
+        && (previous.completed_memcell_ids !== null
+          || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch))) {
+        if (checkpoint.completed_memcell_ids !== null
+          && checkpoint.reservation_owner !== undefined
+          && previous.completed_memcell_ids !== null) {
+          throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Retain window was already completed by another writer')
         }
-        if (!validCancelledTransition
-          && (previous.completed_memcell_ids !== null
-            || (checkpoint.completed_memcell_ids === null && previous.prepared_scope_epoch === scope.deletion_epoch))) {
-          return previous
-        }
-      } else if (previous !== null && !validCancelledTransition
-        && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
         return previous
       }
-      const receipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
-      if (receipt !== undefined) {
-        if (!isRetainWindowSourceReceipt(receipt) || receipt.seq_start !== checkpoint.seq_start || receipt.seq_end !== checkpoint.seq_end) {
-          throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Retain source receipt does not match the completed interval')
-        }
-        const rows = queryAllRows(this.#db, `SELECT o.observation_id, o.sequence FROM observations o
-          WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
-            AND o.sequence BETWEEN ? AND ? AND o.retention_status IN ('active', 'archived')
-            AND NOT EXISTS (
-              SELECT 1 FROM jobs j
-              WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
-                AND j.job_type = 'segment' AND j.status = 'cancelled'
-                AND j.idempotency_key = 'retain:' || o.observation_id
-            )
-          ORDER BY o.sequence`,
-        tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end)
-        const fenced = new Set(fence.observation_ids)
-        if (fenced.size !== fence.observation_ids.length || rows.length !== fenced.size
-          || rows.length !== receipt.source_dispositions.length
-          || rows.some((row, index) => !fenced.has(colString(row['observation_id']))
-            || colNumber(row['sequence']) !== receipt.source_dispositions[index]?.sequence)) {
-          throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Retain source receipt must cover exactly the fenced observations in the completed interval')
-        }
-        this.#db.prepare(`INSERT INTO retain_window_source_receipts
-          (tenant_id, namespace, session_id, scope_epoch, seq_start, seq_end, receipt_json) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-          .run(tenantId, namespace, sessionId, scope.deletion_epoch, receipt.seq_start, receipt.seq_end,
-            JSON.stringify(copyRetainWindowSourceReceipt(receipt)))
+      if (checkpoint.completed_memcell_ids !== null
+        && previous.reservation_owner !== undefined
+        && checkpoint.reservation_owner !== undefined
+        && previous.reservation_owner !== checkpoint.reservation_owner) {
+        throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Another writer owns this Retain window reservation')
       }
-      const summary = checkpoint.completed_memcell_ids === null ? previous?.completed_source_summary : summarizeRetainSources(
-        previous?.completed_source_summary, receipt, checkpoint.seq_start, checkpoint.seq_end,
-      )
-      const plan = checkpoint.completed_memcell_ids === null ? checkpoint.prepared_plan : undefined
-      const priorCount = previous?.unresolved_transition_count
-      const completedCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.unresolved_transition_count
-      const count = completedCount === undefined ? priorCount : Math.max(priorCount ?? 0, completedCount)
-      const windowCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.window_unresolved_transition_count
-      this.#db.prepare(
-        `INSERT INTO retain_checkpoints (
-           tenant_id, namespace, session_id, seq_start, seq_end, passage_target_tokens, passage_max_tokens, completed_memcell_ids_json, prepared_plan, prepared_scope_epoch, unresolved_transition_count,
-           window_unresolved_transition_count, source_summary_json, source_summary_epoch
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (tenant_id, namespace, session_id) DO UPDATE SET
-           seq_start = excluded.seq_start, seq_end = excluded.seq_end,
-           passage_target_tokens = excluded.passage_target_tokens, passage_max_tokens = excluded.passage_max_tokens,
-           completed_memcell_ids_json = excluded.completed_memcell_ids_json, prepared_plan = excluded.prepared_plan,
-           prepared_scope_epoch = excluded.prepared_scope_epoch,
-           unresolved_transition_count = excluded.unresolved_transition_count,
-           window_unresolved_transition_count = excluded.window_unresolved_transition_count,
-           source_summary_json = excluded.source_summary_json, source_summary_epoch = excluded.source_summary_epoch`,
-      ).run(
-        tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end,
-        checkpoint.passage_target_tokens, checkpoint.passage_max_tokens,
-        checkpoint.completed_memcell_ids === null ? null : JSON.stringify(checkpoint.completed_memcell_ids),
-        plan ?? null, plan === undefined ? null : scope.deletion_epoch, count ?? null, windowCount ?? null,
-        summary === undefined ? null : JSON.stringify(summary), summary === undefined ? null : scope.deletion_epoch,
-      )
-      return {
-        ...checkpoint, prepared_plan: plan, prepared_scope_epoch: plan === undefined ? undefined : scope.deletion_epoch,
-        unresolved_transition_count: count, window_unresolved_transition_count: windowCount,
-        completed_source_summary: summary,
-        completed_source_receipt: receipt === undefined ? undefined : copyRetainWindowSourceReceipt(receipt),
+    } else if (previous !== null && !validCancelledTransition
+      && (previous.completed_memcell_ids === null || checkpoint.seq_start <= previous.seq_end)) {
+      if (previous.completed_memcell_ids === null && checkpoint.reservation_owner !== undefined) {
+        const sameBounds = previous.seq_start === checkpoint.seq_start && previous.seq_end === checkpoint.seq_end
+        if (sameBounds && previous.reservation_owner === checkpoint.reservation_owner) {
+          return previous
+        }
+        if (!sameBounds || (previous.reservation_owner !== undefined && !reservationExpired(previous))) {
+          throw new EmbeddedMemoryError('VERSION_CONFLICT', 'Another writer holds this Retain window reservation')
+        }
+      } else {
+        return previous
       }
-    })
+    }
+    const receipt = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.completed_source_receipt
+    if (receipt !== undefined) {
+      if (!isRetainWindowSourceReceipt(receipt) || receipt.seq_start !== checkpoint.seq_start || receipt.seq_end !== checkpoint.seq_end) {
+        throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Retain source receipt does not match the completed interval')
+      }
+      const rows = queryAllRows(this.#db, `SELECT o.observation_id, o.sequence FROM observations o
+        WHERE o.tenant_id = ? AND o.namespace = ? AND o.session_id = ?
+          AND o.sequence BETWEEN ? AND ? AND o.retention_status IN ('active', 'archived')
+          AND NOT EXISTS (
+            SELECT 1 FROM jobs j
+            WHERE j.tenant_id = o.tenant_id AND j.namespace = o.namespace
+              AND j.job_type = 'segment' AND j.status = 'cancelled'
+              AND j.idempotency_key = 'retain:' || o.observation_id
+          )
+        ORDER BY o.sequence`,
+      tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end)
+      const fenced = new Set(fence.observation_ids)
+      if (fenced.size !== fence.observation_ids.length || rows.length !== fenced.size
+        || rows.length !== receipt.source_dispositions.length
+        || rows.some((row, index) => !fenced.has(colString(row['observation_id']))
+          || colNumber(row['sequence']) !== receipt.source_dispositions[index]?.sequence)) {
+        throw new EmbeddedMemoryError('VALIDATION_FAILED', 'Retain source receipt must cover exactly the fenced observations in the completed interval')
+      }
+      this.#db.prepare(`INSERT INTO retain_window_source_receipts
+        (tenant_id, namespace, session_id, scope_epoch, seq_start, seq_end, receipt_json) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(tenantId, namespace, sessionId, scope.deletion_epoch, receipt.seq_start, receipt.seq_end,
+          JSON.stringify(copyRetainWindowSourceReceipt(receipt)))
+    }
+    const summary = checkpoint.completed_memcell_ids === null ? previous?.completed_source_summary : summarizeRetainSources(
+      previous?.completed_source_summary, receipt, checkpoint.seq_start, checkpoint.seq_end,
+    )
+    const plan = checkpoint.completed_memcell_ids === null ? checkpoint.prepared_plan : undefined
+    const owner = checkpoint.completed_memcell_ids === null ? (checkpoint.reservation_owner ?? null) : null
+    const ownerExpires = checkpoint.completed_memcell_ids === null ? (checkpoint.reservation_expires_at ?? null) : null
+    const priorCount = previous?.unresolved_transition_count
+    const completedCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.unresolved_transition_count
+    const count = completedCount === undefined ? priorCount : Math.max(priorCount ?? 0, completedCount)
+    const windowCount = checkpoint.completed_memcell_ids === null ? undefined : checkpoint.window_unresolved_transition_count
+    this.#db.prepare(
+      `INSERT INTO retain_checkpoints (
+         tenant_id, namespace, session_id, seq_start, seq_end, passage_target_tokens, passage_max_tokens, completed_memcell_ids_json, prepared_plan, prepared_scope_epoch, reservation_owner, reservation_expires_at, unresolved_transition_count,
+         window_unresolved_transition_count, source_summary_json, source_summary_epoch
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (tenant_id, namespace, session_id) DO UPDATE SET
+         seq_start = excluded.seq_start, seq_end = excluded.seq_end,
+         passage_target_tokens = excluded.passage_target_tokens, passage_max_tokens = excluded.passage_max_tokens,
+         completed_memcell_ids_json = excluded.completed_memcell_ids_json, prepared_plan = excluded.prepared_plan,
+         prepared_scope_epoch = excluded.prepared_scope_epoch,
+         reservation_owner = excluded.reservation_owner,
+         reservation_expires_at = excluded.reservation_expires_at,
+         unresolved_transition_count = excluded.unresolved_transition_count,
+         window_unresolved_transition_count = excluded.window_unresolved_transition_count,
+         source_summary_json = excluded.source_summary_json, source_summary_epoch = excluded.source_summary_epoch`,
+    ).run(
+      tenantId, namespace, sessionId, checkpoint.seq_start, checkpoint.seq_end,
+      checkpoint.passage_target_tokens, checkpoint.passage_max_tokens,
+      checkpoint.completed_memcell_ids === null ? null : JSON.stringify(checkpoint.completed_memcell_ids),
+      plan ?? null, plan === undefined ? null : scope.deletion_epoch, owner, ownerExpires, count ?? null, windowCount ?? null,
+      summary === undefined ? null : JSON.stringify(summary), summary === undefined ? null : scope.deletion_epoch,
+    )
+    return {
+      ...checkpoint, prepared_plan: plan, prepared_scope_epoch: plan === undefined ? undefined : scope.deletion_epoch,
+      reservation_owner: owner ?? undefined, reservation_expires_at: ownerExpires ?? undefined,
+      unresolved_transition_count: count, window_unresolved_transition_count: windowCount,
+      completed_source_summary: summary,
+      completed_source_receipt: receipt === undefined ? undefined : copyRetainWindowSourceReceipt(receipt),
+    }
   }
 
   /**
@@ -2485,16 +2521,16 @@ export class EmbeddedMemoryStorage {
    * @param sequence - Authored observation sequence.
    * @returns `true` when a stored receipt covers `sequence`.
    */
-  async hasRetainSourceReceiptForSequence(
+  #hasRetainSourceReceiptForSequenceInTx(
     tenantId: string,
-    namespace: QualifiedNamespace,
+    namespace: string,
     sessionId: string,
     sequence: number,
-  ): Promise<boolean> {
-    this.#assertOpen()
+  ): boolean {
     return queryOneRow(
       this.#db,
       `SELECT 1 FROM retain_window_source_receipts r
+       JOIN scope_state s ON s.tenant_id = r.tenant_id AND s.namespace = r.namespace AND r.scope_epoch = s.deletion_epoch
        WHERE r.tenant_id = ? AND r.namespace = ? AND r.session_id = ?
          AND r.seq_start <= ? AND r.seq_end >= ?
          AND EXISTS (
@@ -2509,6 +2545,24 @@ export class EmbeddedMemoryStorage {
       sequence,
       sequence,
     ) !== undefined
+  }
+
+  /**
+   * Check whether a current-epoch Retain source receipt covers `sequence` in `sessionId`.
+   * @param tenantId - Owning tenant identifier.
+   * @param namespace - Authorized namespace.
+   * @param sessionId - Target session identifier.
+   * @param sequence - Authored observation sequence.
+   * @returns `true` when a current-epoch receipt covers `sequence`.
+   */
+  async hasRetainSourceReceiptForSequence(
+    tenantId: string,
+    namespace: QualifiedNamespace,
+    sessionId: string,
+    sequence: number,
+  ): Promise<boolean> {
+    this.#assertOpen()
+    return this.#hasRetainSourceReceiptForSequenceInTx(tenantId, namespace, sessionId, sequence)
   }
 
   /**
@@ -3773,21 +3827,24 @@ export class EmbeddedMemoryStorage {
             ? 'hypothesis'
             : initialAuthoredFactStatus(action.proposition.epistemic_kind)
 
-          const findEquivalentFact = (status: FactVersionRecord['epistemic_status']): FactVersionRecord | undefined => {
+          const findEquivalentFact = (
+            statuses: readonly FactVersionRecord['epistemic_status'][],
+          ): FactVersionRecord | undefined => {
             if (guardFallback || entry.on_equivalent_exists === 'create_distinct') return undefined
+            const statusPh = statuses.map(() => '?').join(', ')
             const row = queryAllRows(
               this.#db,
               `SELECT record_json, valid_from, valid_to FROM fact_versions
                WHERE tenant_id = ? AND namespace = ? AND slot_key = ? AND proposition_key = ?
                  AND recorded_to IS NULL
-                 AND epistemic_status = ?
-                 AND retention_status = 'active'
-               ORDER BY fact_id ASC, revision DESC`,
+                 AND epistemic_status IN (${statusPh})
+                 AND retention_status IN ('active', 'archived')
+               ORDER BY CASE epistemic_status WHEN 'supported' THEN 0 ELSE 1 END, fact_id ASC, revision DESC`,
               input.tenant_id,
               input.namespace,
               entry.slot_key,
               entry.proposition_key,
-              status,
+              ...statuses,
             ).find(r => validIntervalsOverlap(
               colString(r['valid_from']),
               colNullableString(r['valid_to']),
@@ -3803,12 +3860,12 @@ export class EmbeddedMemoryStorage {
           }
 
           if (initialStatus === 'supported') {
-            const existing = findEquivalentFact('supported')
+            const existing = findEquivalentFact(['supported', 'disputed'])
             if (existing !== undefined) {
               if (entry.on_equivalent_exists === 'reject') {
                 throw new EmbeddedMemoryError(
                   'SLOT_CONFLICT',
-                  `Equivalent supported proposition already exists in slot "${entry.slot_key}"`,
+                  `Equivalent ${existing.epistemic_status} proposition already exists in slot "${entry.slot_key}"`,
                   { slot_key: entry.slot_key, existing_fact_id: existing.fact_id, existing_revision: existing.revision },
                 )
               }
@@ -3824,7 +3881,7 @@ export class EmbeddedMemoryStorage {
                WHERE tenant_id = ? AND namespace = ? AND slot_key = ?
                  AND recorded_to IS NULL
                  AND epistemic_status = 'supported'
-                 AND retention_status = 'active'`,
+                 AND retention_status IN ('active', 'archived')`,
               input.tenant_id,
               input.namespace,
               entry.slot_key,
@@ -3852,8 +3909,8 @@ export class EmbeddedMemoryStorage {
             }
           }
 
-          if (initialStatus === 'hypothesis' || initialStatus === 'disputed') {
-            const existing = findEquivalentFact(initialStatus)
+          if (initialStatus === 'hypothesis') {
+            const existing = findEquivalentFact(['hypothesis'])
             if (existing !== undefined) {
               if (entry.on_equivalent_exists === 'reject') {
                 throw new EmbeddedMemoryError(
@@ -6437,7 +6494,13 @@ export class EmbeddedMemoryStorage {
             const cpStart = colNumber(obsRow['seq_start'])
             const cpEnd = colNumber(obsRow['seq_end'])
             const cpDone = obsRow['completed_memcell_ids_json'] !== null
-            if (obsSeq < cpStart || (cpDone && obsSeq <= cpEnd)) {
+            if ((obsSeq < cpStart || (cpDone && obsSeq <= cpEnd))
+              && !this.#hasRetainSourceReceiptForSequenceInTx(
+                input.tenant_id,
+                typeof current.payload['namespace'] === 'string' ? current.payload['namespace'] : '',
+                colString(obsRow['session_id']),
+                obsSeq,
+              )) {
               throw new EmbeddedMemoryError(
                 'VERSION_CONFLICT',
                 `Cannot retry retain job "${current.job_id}": checkpoint already passed sequence ${String(obsSeq)}`,
@@ -8127,7 +8190,36 @@ export class EmbeddedMemoryStorage {
    */
   async commitV9ExtractionAndReconciliation(input: V9CommitWindowInput): Promise<V9CommitWindowResult> {
     this.#assertOpen()
-    return this.runInTransaction(() => commitV9ExtractionAndReconciliationInTx(this.#db, this.#spec, input))
+    return this.runInTransaction(() => {
+      const res = commitV9ExtractionAndReconciliationInTx(this.#db, this.#spec, input)
+      const completion = input.checkpoint_completion
+      if (completion === undefined) return res
+      const saved = this.#saveRetainCheckpointInTx(
+        {
+          tenant_id: input.tenant_id,
+          namespace: input.namespace,
+          session_id: completion.session_id,
+          seq_start: completion.seq_start,
+          seq_end: completion.seq_end,
+          passage_target_tokens: completion.passage_target_tokens,
+          passage_max_tokens: completion.passage_max_tokens,
+          reservation_owner: completion.reservation_token,
+          completed_memcell_ids: res.episodes.map(e => e.episode_id),
+          completed_source_receipt: completion.source_receipt,
+          unresolved_transition_count: completion.unresolved_transition_count,
+          window_unresolved_transition_count: completion.window_unresolved_transition_count,
+        },
+        {
+          expected_scope_epoch: input.expected_scope_epoch,
+          expected_acl_version: input.expected_acl_version,
+          observation_ids: input.source_observation_ids,
+        },
+      )
+      return {
+        ...res,
+        ...(saved.completed_source_summary === undefined ? {} : { completed_source_summary: saved.completed_source_summary }),
+      }
+    })
   }
 
   /**
@@ -8314,6 +8406,7 @@ export class EmbeddedMemoryStorage {
       namespace: parseQualifiedNamespace(r['namespace']),
       target_type: parseTombstoneTargetType(r['target_type']),
       target_id: colString(r['target_id']),
+      ...(typeof r['target_revision'] === 'number' ? { target_revision: r['target_revision'] } : {}),
       deletion_epoch: colNumber(r['deletion_epoch'], 1),
       authorized_request_id: typeof r['authorized_request_id'] === 'string' ? r['authorized_request_id'] : 'v9_closure',
       deleted_at: colString(r['deleted_at']),
@@ -8569,16 +8662,18 @@ export class EmbeddedMemoryStorage {
                 t.deleted_at,
               )
             } else if (t.target_type === 'v9_episode' || t.target_type === 'v9_synthesis') {
+              const targetRevision = typeof t.target_revision === 'number' ? t.target_revision : null
               db.prepare(
                 `INSERT OR IGNORE INTO v9_tombstones (
-                   tenant_id, tombstone_id, namespace, target_type, target_id, deletion_epoch, deleted_at
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                   tenant_id, tombstone_id, namespace, target_type, target_id, target_revision, deletion_epoch, deleted_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
               ).run(
                 t.tenant_id,
                 t.tombstone_id,
                 t.namespace,
                 t.target_type,
                 t.target_id,
+                targetRevision,
                 t.deletion_epoch,
                 t.deleted_at,
               )
@@ -8600,13 +8695,15 @@ export class EmbeddedMemoryStorage {
                   `UPDATE v9_syntheses
                    SET summary_text = '[PURGED]', support_groups_json = '[]', dirty = 1, is_latest = 0,
                        retention_status = 'purged', recorded_to = COALESCE(recorded_to, ?)
-                   WHERE tenant_id = ? AND synthesis_id = ?`,
-                ).run(nowIso, t.tenant_id, t.target_id)
+                   WHERE tenant_id = ? AND synthesis_id = ? AND (? IS NULL OR revision = ?)`,
+                ).run(nowIso, t.tenant_id, t.target_id, targetRevision, targetRevision)
                 ftsRowsPurged += Number(
-                  db.prepare('DELETE FROM v9_syntheses_fts WHERE tenant_id = ? AND synthesis_id = ?').run(t.tenant_id, t.target_id).changes,
+                  db.prepare('DELETE FROM v9_syntheses_fts WHERE tenant_id = ? AND synthesis_id = ? AND (? IS NULL OR revision = ?)')
+                    .run(t.tenant_id, t.target_id, targetRevision, targetRevision).changes,
                 )
                 embeddingsPurged += Number(
-                  db.prepare('DELETE FROM v9_synthesis_embeddings WHERE tenant_id = ? AND synthesis_id = ?').run(t.tenant_id, t.target_id).changes,
+                  db.prepare('DELETE FROM v9_synthesis_embeddings WHERE tenant_id = ? AND synthesis_id = ? AND (? IS NULL OR revision = ?)')
+                    .run(t.tenant_id, t.target_id, targetRevision, targetRevision).changes,
                 )
               }
             } else {

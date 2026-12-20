@@ -1579,7 +1579,7 @@ export function searchUnifiedDenseInTx(
        JOIN v9_syntheses s ON s.tenant_id = se.tenant_id AND s.synthesis_id = se.synthesis_id AND s.revision = se.revision
        WHERE se.tenant_id = ? AND se.embedding_space_id = ? AND se.namespace IN (${nsPh})
          AND se.dimensions = ? AND s.retention_status = 'active' AND s.is_latest = 1 AND s.dirty = 0
-         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)`,
+         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))`,
       input.tenant_id,
       input.embedding_space_id,
       ...input.namespaces,
@@ -1752,7 +1752,7 @@ export function searchUnifiedBm25InTx(
        JOIN v9_syntheses s ON s.tenant_id = v9_syntheses_fts.tenant_id AND s.synthesis_id = v9_syntheses_fts.synthesis_id AND s.revision = v9_syntheses_fts.revision
        WHERE v9_syntheses_fts MATCH ? AND s.tenant_id = ? AND s.namespace IN (${nsPh})
          AND s.retention_status = 'active' AND s.is_latest = 1 AND s.dirty = 0
-         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id)
+         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = s.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = s.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = s.revision))
        ORDER BY score DESC LIMIT ?`,
       scopedMatch,
       input.tenant_id,
@@ -1892,7 +1892,7 @@ export function searchUnifiedTemporalInTx(
       db,
       `SELECT * FROM v9_syntheses
        WHERE tenant_id = ? AND namespace IN (${nsPh}) AND retention_status = 'active' AND is_latest = 1 AND dirty = 0
-         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id)`,
+         AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = v9_syntheses.revision))`,
       input.tenant_id,
       ...input.namespaces,
     )
@@ -2056,6 +2056,7 @@ export function listActiveGraphForConsolidationInTx(
     db,
     `SELECT * FROM v9_episodes
      WHERE tenant_id = ? AND namespace = ? AND retention_status = 'active' AND valid_to IS NULL
+       AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_episodes.tenant_id AND vt.target_type = 'v9_episode' AND vt.target_id = v9_episodes.episode_id)
      ORDER BY valid_from ASC, seq_start ASC`,
     tenantId,
     namespace,
@@ -2173,6 +2174,7 @@ export function listV9SynthesesInTx(
     `namespace IN (${nsPh})`,
     "retention_status = 'active'",
     'is_latest = 1',
+    "NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = v9_syntheses.revision))",
   ]
   const params: SQLInputValue[] = [tenantId, ...namespaces]
   if (communityKey !== undefined) {
@@ -2371,6 +2373,7 @@ export function getV9NodesByIdsInTx(
     if (prefix === undefined || objId === undefined || !Number.isSafeInteger(rev)) continue
 
     if (prefix === 'L0') {
+      if (rev !== 1) continue
       const row = queryOneRow(
         db,
         `SELECT passage_id, namespace, observation_id, event_time, recorded_at,
@@ -2389,6 +2392,7 @@ export function getV9NodesByIdsInTx(
       const hit = buildL0Hit(db, row, 1, input.embedding_space_id)
       if (hit !== undefined) out.set(nodeId, hit)
     } else if (prefix === 'L1') {
+      if (rev !== 1) continue
       const row = queryOneRow(
         db,
         `SELECT * FROM v9_episodes WHERE tenant_id = ? AND episode_id = ? AND retention_status = 'active'
@@ -2432,7 +2436,7 @@ export function getV9NodesByIdsInTx(
       const row = queryOneRow(
         db,
         `SELECT * FROM v9_syntheses WHERE tenant_id = ? AND synthesis_id = ? AND revision = ? AND retention_status = 'active' AND dirty = 0
-           AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id)`,
+           AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = v9_syntheses.revision))`,
         input.tenant_id,
         objId,
         rev,
@@ -2524,7 +2528,7 @@ export function checkV9ReadVersionLiveInTx(
     db,
     `SELECT namespace, support_groups_json FROM v9_syntheses
      WHERE tenant_id = ? AND synthesis_id = ? AND revision = ? AND retention_status = 'active'
-       AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id)`,
+       AND NOT EXISTS (SELECT 1 FROM v9_tombstones vt WHERE vt.tenant_id = v9_syntheses.tenant_id AND vt.target_type = 'v9_synthesis' AND vt.target_id = v9_syntheses.synthesis_id AND (vt.target_revision IS NULL OR vt.target_revision = v9_syntheses.revision))`,
     tenantId,
     objId,
     rev,
@@ -2658,9 +2662,17 @@ export function purgeV9ClosureInTx(
         : isSupportGroupAliveInTx(db, input.tenant_id, input.namespace, groups))
     if (!status.alive) {
       db.prepare(
-        `INSERT OR IGNORE INTO v9_tombstones (tenant_id, tombstone_id, namespace, target_type, target_id, deletion_epoch, deleted_at)
-         VALUES (?, ?, ?, 'v9_synthesis', ?, ?, ?)`,
-      ).run(input.tenant_id, mintId('tmb'), input.namespace, synthesisId, input.deletion_epoch, input.now_iso)
+        `INSERT OR IGNORE INTO v9_tombstones (tenant_id, tombstone_id, namespace, target_type, target_id, target_revision, deletion_epoch, deleted_at)
+         VALUES (?, ?, ?, 'v9_synthesis', ?, ?, ?, ?)`,
+      ).run(
+        input.tenant_id,
+        mintId('tmb'),
+        input.namespace,
+        synthesisId,
+        input.delete_entire_namespace ? null : rev,
+        input.deletion_epoch,
+        input.now_iso,
+      )
       db.prepare(
         `UPDATE v9_syntheses
          SET summary_text = '[PURGED]', support_groups_json = '[]', dirty = 1, is_latest = 0,

@@ -1305,7 +1305,7 @@ describe('Orsus Cordis Engine Plugin & Service Bridge (applyMemoryPipelineBridge
         entity: 'Orsus',
         predicate: 'release_checklist_due',
         validFrom: new Date('2026-12-01T10:00:00.000Z'),
-        trust: 'internal' as const,
+        trust: 'untrusted' as const,
       }],
     }
 
