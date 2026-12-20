@@ -389,7 +389,7 @@ export function Goals({
   const onListKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const key = event.key === 'j' ? 'ArrowDown' : event.key === 'k' ? 'ArrowUp' : event.key
     if (key !== 'ArrowDown' && key !== 'ArrowUp') return
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')]
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-goal-row]')]
     const idx = rows.indexOf(document.activeElement as HTMLElement)
     if (idx < 0) return
     event.preventDefault()
@@ -434,9 +434,9 @@ export function Goals({
       }),
     ]
     return (
-      <div className={css.block} data-sel={selectedId === goal.id || undefined} data-flip-key={goal.id}
+      <div className={css.block} role="listitem" data-sel={selectedId === goal.id || undefined} data-flip-key={goal.id}
         onClick={(event) => { if ((event.target as HTMLElement).closest('button') === null) setSelectedId(goal.id) }}>
-        <button type="button" className={css.goalRow} role="option" aria-selected={selectedId === goal.id}
+        <button type="button" className={css.goalRow} data-goal-row="" aria-pressed={selectedId === goal.id}
           onClick={() => { setSelectedId(goal.id) }}>
           <span className={css.hl} style={{ color: targetColor(h) }}><IconGoalOutlineRegular size={16} /></span>
           <div className={`${css.grow} ${css.col}`} style={{ gap: 2 }}>
@@ -636,7 +636,7 @@ export function Goals({
           )}
 
           {view.status === 'ready' && goals.length > 0 && (
-            <div ref={listRef} role="listbox" aria-label={t('panel')} onKeyDown={onListKey}
+            <div ref={listRef} role="list" aria-label={t('panel')} onKeyDown={onListKey}
               data-long={longAttribute(shown.length, DEFAULT_LONG_LIST_THRESHOLD)}>
               {active.length > 0
                 ? active.map(goal => <Fragment key={goal.id}>{renderRow(goal)}</Fragment>)

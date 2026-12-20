@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { Toast } from '../src/Toast.tsx'
@@ -120,5 +122,16 @@ describe('Toast', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('keeps mobile toasts above the 56px bottom tab bar instead of covering top headers', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../src/Toast.module.css'), 'utf8')
+    const mobileBlock = css.match(/@media\s*\(max-width:\s*760px\)\s*\{([\s\S]*?)\n\}/)?.[1]
+    expect(mobileBlock).toBeDefined()
+    expect(mobileBlock).not.toMatch(/\btop\s*:/)
+    expect(mobileBlock).toContain('bottom: calc(56px + 12px + env(safe-area-inset-bottom, 0px))')
+    expect(mobileBlock).toContain('left: 16px')
+    expect(mobileBlock).toContain('right: 16px')
+    expect(css).not.toMatch(/@media\s*\(max-width:\s*900px\)[\s\S]*?\btop\s*:/)
   })
 })
