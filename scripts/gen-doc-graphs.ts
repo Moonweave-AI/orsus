@@ -108,6 +108,97 @@ const GROUP_ORDER = [
 
 const SERVICE_ROLES: ServiceRole[] = [
   {
+    key: 'agentBrowserTabs',
+    pkg: 'experimental-browser-use-electron-tab',
+    title: 'Per-agent Electron browser tab lifecycle',
+    mode: 'service',
+    note: 'Owns isolated per-agent browser tabs hosted inside the Electron shell.',
+  },
+  {
+    key: 'autoReview',
+    pkg: 'experimental-auto-review',
+    title: 'Contextual automated risk reviewer',
+    mode: 'service',
+    note: 'Evaluates contextual action risk verdicts for autonomy gates.',
+  },
+  {
+    key: 'computerEnvironmentThumbnails',
+    pkg: 'experimental-computer-use-env',
+    title: 'Virtual computer thumbnail cache',
+    mode: 'service',
+    note: 'Publishes downsampled preview frames for active agent computer environments.',
+  },
+  {
+    key: 'containerRuntime',
+    pkg: 'experimental-environment-docker',
+    title: 'Docker container runtime service',
+    mode: 'service',
+    note: 'Manages container lifecycle, staging, and network attachment for isolated environments.',
+  },
+  {
+    key: 'cuaRouter',
+    pkg: 'cua',
+    title: 'Deterministic CUA action router',
+    mode: 'service',
+    note: 'Routes computer-use tool actions across live native and virtual desktop backends.',
+  },
+  {
+    key: 'cuaSkillStore',
+    pkg: 'cua',
+    title: 'Learned CUA skill store',
+    mode: 'service',
+    note: 'Stores and retrieves recorded computer-use interaction procedures.',
+  },
+  {
+    key: 'harnessFleet',
+    pkg: 'subagent',
+    title: 'Subagent harness fleet controller',
+    mode: 'service',
+    note: 'Projects live harness runs, approvals, fan-out groups, and stream events.',
+  },
+  {
+    key: 'harnessRegistry',
+    pkg: 'subagent',
+    title: 'Subagent harness adapter registry',
+    mode: 'service',
+    note: 'Registers custom and dynamic ACP execution adapters for delegated subagents.',
+  },
+  {
+    key: 'harnessScheduler',
+    pkg: 'subagent',
+    title: 'Subagent harness run scheduler',
+    mode: 'service',
+    note: 'Dispatches, pauses, cancels, and arbitrates fan-out subagent runs.',
+  },
+  {
+    key: 'hostScreen',
+    pkg: 'experimental-computer-use-host-screen',
+    title: 'Host screen capture and input control',
+    mode: 'service',
+    note: 'Exposes permission-gated access to the owner host desktop display and input.',
+  },
+  {
+    key: 'screenSession',
+    pkg: 'experimental-screen-session',
+    title: 'Interactive screen sharing session service',
+    mode: 'service',
+    note: 'Coordinates live screen-bar takeover, pause, voice, and review sessions.',
+  },
+  {
+    key: 'sshProfiles',
+    pkg: 'experimental-environment-ssh',
+    title: 'Saved SSH environment profiles',
+    mode: 'service',
+    note: 'Persists and validates SSH host profiles for remote execution environments.',
+  },
+  {
+    key: 'swarmHistory',
+    pkg: 'experimental-workspace-comms',
+    title: 'Swarm timeline and backfill service',
+    mode: 'service',
+    note: 'Records and queries collaborative wave and swarm message history.',
+  },
+  {
     key: 'desktopFeedProvider',
     pkg: 'feed-collector',
     title: 'Desktop feed collection channel',
@@ -2018,12 +2109,19 @@ export class EventRelationCollector {
 
   /** Classify a receiver using assignability to the repository's actual event API types. */
   private receiverKind(receiver: ts.Expression): EventReceiverKind | undefined {
-    const type = this.project.checker.getTypeAtLocation(receiver)
-    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return undefined
-    if (this.project.checker.isTypeAssignableTo(type, this.eventsServiceType)) return 'events-service'
-    if (this.project.checker.isTypeAssignableTo(type, this.contextType)) return 'context'
-    if (this.project.checker.isTypeAssignableTo(type, this.agentDispatchType)) return 'agent-dispatch'
-    return undefined
+    const check = (expr: ts.Expression): EventReceiverKind | undefined => {
+      const type = this.project.checker.getTypeAtLocation(expr)
+      if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.Never)) return undefined
+      if (this.project.checker.isTypeAssignableTo(type, this.eventsServiceType)) return 'events-service'
+      if (this.project.checker.isTypeAssignableTo(type, this.contextType)) return 'context'
+      if (this.project.checker.isTypeAssignableTo(type, this.agentDispatchType)) return 'agent-dispatch'
+      return undefined
+    }
+    const direct = check(receiver)
+    if (direct !== undefined) return direct
+    // Narrow structural emit casts (`(ctx as { emit(...): void }).emit('event', ...)`) still dispatch on Context.
+    const unwrapped = unwrapExpression(receiver)
+    return unwrapped === receiver ? undefined : check(unwrapped)
   }
 
   /** Resolve the event-name argument for Context and fused agent dispatch calls. */

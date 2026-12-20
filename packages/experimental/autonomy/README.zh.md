@@ -86,7 +86,7 @@ kind: "package-reference"
 | 权限 | 经证明的读取 | 经证明的写入 |
 |---|---|---|
 | 已保存的映射中缺少该插件 | `AUTONOMY_PLUGIN_UNAVAILABLE` | `AUTONOMY_PLUGIN_UNAVAILABLE` |
-| `read` | 按自治级别 | `AUTONOMY_PLUGIN_READ_ONLY`，不生成草稿 |
+| `read` | 按自治级别 | 拒绝，不生成草稿 |
 | `ask` | 按自治级别 | 按自治级别，且须在人类批准本次调用的收件箱事项之后 |
 | `write` | 按自治级别 | 按自治级别 |
 
@@ -184,7 +184,7 @@ Host 上下文消息不改变信任度。其他任何消息，包括聊天投递
 
 #### 模型看到什么
 
-插件权限下的拒绝会指出插件，并说明它是不可用（`AUTONOMY_PLUGIN_UNAVAILABLE`）还是只读（`AUTONOMY_PLUGIN_READ_ONLY`）。草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。`never` 类别的调用以 `AUTONOMY_NEVER_CLASS` 失败，并说明由所有者完成。无人值守激活中需要批准的调用以 `AUTONOMY_SUSPENDED` 失败，说明它已保存在收件箱，并要求模型结束本轮；批准后相同的重复调用返回它自己的工具结果。审批必须来自 Host 审批服务。
+插件权限下的拒绝会指出插件，并说明它不可用（`AUTONOMY_PLUGIN_UNAVAILABLE`）。草稿结果带有代码 `AUTONOMY_DRAFTED`，给出收件箱 ID，并说明动作没有执行。L3 报告失败的结果末尾带有包含 `AUTONOMY_REPORT_FAILED` 的通知。工具错误会说明拒绝、范围违规、常驻权限无法确认或执行能力不受支持。`never` 类别的调用以 `AUTONOMY_NEVER_CLASS` 失败，并说明由所有者完成。无人值守激活中需要批准的调用以 `AUTONOMY_SUSPENDED` 失败，说明它已保存在收件箱，并要求模型结束本轮；批准后相同的重复调用返回它自己的工具结果。审批必须来自 Host 审批服务。
 
 #### Token 影响
 

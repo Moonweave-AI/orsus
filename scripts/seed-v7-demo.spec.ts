@@ -72,9 +72,16 @@ describe('seed-v7-demo', () => {
       }>(db, 'workspace_work')
       const workRaw = workJson.raw
       expect(workRaw).toContain('v-bugs')
-      expect(workRaw).toContain('sc1')
-      expect(workRaw).toContain('au2')
       expect(workRaw).toContain('run-b2')
+      // Schedules, automations, and their run history persist via the real `automations` SQLite domain.
+      const automationRuleRaw = readSqliteUnit(db, 'automation_rule').raw
+      const automationRunRaw = readSqliteUnit(db, 'automation_run').raw
+      expect(automationRuleRaw).toContain('Scout weekly competitor digest')
+      expect(automationRuleRaw).toContain('Ledger monthly income report')
+      expect(automationRuleRaw).toContain('Atlas daily CI check')
+      expect(automationRuleRaw).toContain('Relay sorts customer mail')
+      expect(automationRuleRaw).toContain('Run tests when a PR asks for review')
+      expect(automationRunRaw).toContain('manual')
       expect(workJson.tables.project['launch']?.lead).not.toBe('chika')
       expect(workJson.tables.project['launch']?.members).not.toContain('chika')
       expect(workJson.tables.project['launch']?.health).toBe('risk')

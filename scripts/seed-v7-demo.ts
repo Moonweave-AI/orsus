@@ -36,6 +36,7 @@ import * as humanInbox from '@moonweaveai/orsus-experimental-human-inbox'
 import * as agentBus from '@moonweaveai/orsus-experimental-agent-bus'
 import * as spaceChat from '@moonweaveai/orsus-experimental-space-chat'
 import * as autonomy from '@moonweaveai/orsus-experimental-autonomy'
+import * as automations from '@moonweaveai/orsus-experimental-automations'
 import * as org from '@moonweaveai/orsus-experimental-org'
 import * as objectives from '@moonweaveai/orsus-experimental-objectives'
 import { GoalsDomain } from '@moonweaveai/orsus-experimental-client-ui-goals-dashboards'
@@ -961,6 +962,14 @@ export async function seedV7Demo(
       | undefined
   } = { current: undefined }
   ctx.provide('agentManagement', {
+    amendCharter: async (
+      _manager: unknown,
+      residentId: string,
+      expectedRevision: number,
+      amendment: Parameters<typeof ctx.residents.amendCharter>[1],
+    ) => {
+      await ctx.residents.amendCharter(ResidentId(residentId), amendment, expectedRevision, approvalRef.current)
+    },
     update: async (_manager: unknown, req: {
       residentId: string
       expectedRevision: number
@@ -998,6 +1007,16 @@ export async function seedV7Demo(
   for (const plugin of [resident, humanInbox, agentBus, spaceChat, autonomy] as const) {
     await ctx.plugin(plugin, plugin.Config({}))
   }
+  // Seeded demos persist schedules, automations, and runs in real SQLite via `automations`; `duties` is stubbed for offline seeding.
+  ctx.provide('duties' as never, {
+    deliver: () => Promise.resolve({ decision: 'deferred', reason: 'seeded-demo' }),
+    isPaused: () => false,
+    pause: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
+    setPaused: () => Promise.resolve(),
+    list: () => [],
+  } as never)
+  await ctx.plugin(automations, automations.Config({}))
 
   const registry = ctx.spaceRegistry
   if (registry.listSpaces().length > 0) throw new Error(`seed-v7-demo: ${resolved} already holds a Space`)
@@ -1112,14 +1131,14 @@ export async function seedV7Demo(
   }
   await act('createView', { id: 'v-bugs', name: 'Bugs', owner, labels: ['bug'] })
   await act('createView', { id: 'v-docs-ops', name: 'Docs and ops', owner, labels: ['docs', 'ops'] })
-  await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false })
+  const sc1 = await act('createSchedule', { id: 'sc1', title: 'Scout weekly competitor digest', owner: 'scout', every: 'Mondays', project: 'onboard', paused: false }) as { id: string }
   await act('createSchedule', { id: 'sc2', title: 'Ledger monthly income report', owner: 'ledger', every: '1st of the month', project: 'finance', paused: false })
-  await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false })
+  const sc3 = await act('createSchedule', { id: 'sc3', title: 'Atlas daily CI check', owner: 'atlas', every: 'Daily 09:00', project: 'launch', paused: false }) as { id: string }
   await act('createAutomation', { id: 'au1', title: 'Relay sorts customer mail', owner: 'relay', trigger: 'New customer email', on: false })
-  await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true })
-  await act('runNow', { kind: 'schedule', id: 'sc1', durationMs: 4_200 })
-  await act('runNow', { kind: 'schedule', id: 'sc3', durationMs: 1_850 })
-  await act('runNow', { kind: 'automation', id: 'au2', durationMs: 6_100 })
+  const au2 = await act('createAutomation', { id: 'au2', title: 'Run tests when a PR asks for review', owner: 'atlas', trigger: 'PR review requested', project: 'launch', on: true }) as { id: string }
+  await act('runNow', { kind: 'schedule', id: sc1.id, durationMs: 4_200 })
+  await act('runNow', { kind: 'schedule', id: sc3.id, durationMs: 1_850 })
+  await act('runNow', { kind: 'automation', id: au2.id, durationMs: 6_100 })
   await act('createComment', { id: 'cm1', on: { kind: 'task', id: 'CAN-142' }, text: 'Can we reproduce this on staging?' }, actorOf('sam'))
   await act('createComment', { id: 'cm2', on: { kind: 'task', id: 'CAN-142' }, text: 'Yes, 30 minutes idle is enough.' }, actorOf('atlas'))
   await act('addAttachment', { id: 'at1', on: { kind: 'task', id: 'CAN-142' }, name: 'trace.har', size: 52_000 }, actorOf('atlas'))

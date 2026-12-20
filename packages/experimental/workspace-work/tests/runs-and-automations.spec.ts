@@ -927,35 +927,52 @@ describe('runs, schedules, and automations', () => {
       expect(auUpdated.ok).toBe(true)
       expect(h.domain.get('automation', EntityId(auCleanId), actor)?.['title']).toBe('Scout: 告警分流')
 
-      // createBlock linked to a stored automation row with an opaque input inherits the clean automation title.
-      await new Changes(h.workDomain)
-        .put('automation', ACCESS.automation, undefined, {
-          id: 'au-clean-legacy', spaceId: h.space.id, title: 'Scout: 告警分流', owner: residentUuid, trigger: 'webhook:deploy', on: true, rev: 1,
-        })
-        .apply(null)
+      // createBlock linked to a live ctx.automations rule with an opaque input inherits the clean rule title.
       const blkLinkedAuto = await h.domain.act('createBlock', {
-        title: 'run_opaque_auto_1', day: 20001, from: 11, to: 12, who: residentUuid, kind: 'run', run: 'au-clean-legacy',
+        title: 'run_opaque_auto_1', day: 20001, from: 11, to: 12, who: residentUuid, kind: 'run', run: auCleanId,
       }, actor)
       expect(blkLinkedAuto.ok).toBe(true)
       const blkAutoId = blkLinkedAuto.ok ? (blkLinkedAuto.value as string) : ''
       expect(h.domain.get('block', EntityId(blkAutoId), actor)?.['title']).toBe('Scout: 告警分流')
 
-      // Startup healing also repairs automation/schedule blocks with opaque run_xxx / ses_xxx titles.
+      // Startup healing also repairs automation/schedule blocks and rule names via ctx.automations.
       const healCtx = new Context()
       try {
         await mountMemoryStorageDomain(healCtx)
         const spaceId = 'space-auto-heal'
         const seedDomain = await healCtx.storageDomain.open(workDomainSpec)
         await new Changes(seedDomain)
-          .put('schedule', ACCESS.schedule, undefined, {
-            id: 'sc-heal-1', spaceId, title: `${residentUuid}: 晚间巡检`, owner: residentUuid, every: 'Daily 20:00', paused: false, rev: 1,
-          })
           .put('block', ACCESS.block, undefined, {
             id: 'b-auto-1', spaceId, title: 'run_998877', day: 20002, from: 20, to: 21,
             who: residentUuid, kind: 'run', state: 'done', run: 'sc-heal-1', rev: 1,
           })
           .apply(null)
         await seedDomain.close()
+
+        let healRules = [{
+          id: 'sc-heal-1', scopePage: spaceId, authorizer: residentUuid, name: `${residentUuid}: 晚间巡检`,
+          trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+          createdAt: 1, updatedAt: 1,
+        }]
+        healCtx.provide('automations' as never, {
+          list: () => healRules,
+          get: (id: string) => healRules.find(rule => rule.id === id),
+          create: async () => { throw new Error('unused') },
+          update: async (id: string, patch: { name?: string }, _editor: unknown, expectedRevision?: number) => {
+            const current = healRules.find(rule => rule.id === id)
+            if (current === undefined) throw new Error(`missing rule ${id}`)
+            if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+            const next = { ...current, ...patch, revision: current.revision + 1 }
+            healRules = healRules.map(rule => (rule.id === id ? next : rule))
+            return next
+          },
+          remove: async () => {},
+          previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
+          runNow: async () => { throw new Error('unused') },
+          test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+          runs: () => [],
+          onRun: () => () => {},
+        } as never)
 
         const adapters = new Map<string, { get(id: EntityId, viewer: { kind: 'human'; id: string; spaceId: string }): Record<string, unknown> | undefined }>()
         healCtx.provide('workspaceDomain', {
@@ -972,21 +989,9 @@ describe('runs, schedules, and automations', () => {
           get: (id: string) => (id === residentUuid ? { name: 'Scout' } : undefined),
         } as never)
 
-        let healedDomain: typeof seedDomain | undefined
-        const openHealDomain = healCtx.storageDomain.open.bind(healCtx.storageDomain)
-        healCtx.storageDomain.open = async (...args) => {
-          const opened = await openHealDomain(...args)
-          if (args[0].name === workDomainSpec.name) healedDomain = opened as never
-          return opened
-        }
-        try {
-          await healCtx.plugin({ name: 'workspace-work-auto-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
-        } finally {
-          healCtx.storageDomain.open = openHealDomain
-        }
+        await healCtx.plugin({ name: 'workspace-work-auto-heal', inject: workInject, apply: workApply, Config: workConfig }, workConfig({})).await()
         const viewer = { kind: 'human' as const, id: 'owner-1', spaceId }
-        expect(adapters.get('schedule')?.get(EntityId('sc-heal-1'), viewer)).toBeUndefined()
-        expect(healedDomain && ACCESS.schedule.get(healedDomain, spaceId, 'sc-heal-1')?.title).toBe('Scout: 晚间巡检')
+        expect(healRules.find(rule => rule.id === 'sc-heal-1')?.name).toBe('Scout: 晚间巡检')
         expect(adapters.get('block')?.get(EntityId('b-auto-1'), viewer)?.['title']).toBe('Scout: 晚间巡检')
       } finally {
         await healCtx.fiber.dispose()

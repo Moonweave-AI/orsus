@@ -36,6 +36,14 @@ export interface KnowledgeResidentPort {
   list?(): readonly KnowledgeResidentRef[]
 }
 
+/** Handle returned by {@link KnowledgePorts.beginDeleteRollbackGuard} suppressing spurious DB reconciliation on aborted deletes. */
+export interface DeleteRollbackGuard {
+  /** Flush any deferred `doc_db` reconciliation after `deleteDoc` commits. */
+  commit(): void
+  /** Discard deferred `doc_db` reconciliation triggered solely by a rolled-back `deleteDoc`. */
+  rollback(): void
+}
+
 /** What the kind registrations need from the Host. */
 export interface KnowledgePorts {
   readonly space: SpaceRegistry
@@ -45,6 +53,8 @@ export interface KnowledgePorts {
   now(): number
   /** Absolute mounted directory of a Space, or undefined when the Space has none on this Host. */
   rootOf(spaceId: string): string | undefined
+  /** Optional guard holding `space/changed`-triggered `doc_db` reconciliation until `deleteDoc` commits or rolls back. */
+  beginDeleteRollbackGuard?(spaceId: string): DeleteRollbackGuard
   readonly limits: KnowledgeLimits
 }
 

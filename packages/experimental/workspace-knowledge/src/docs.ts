@@ -986,15 +986,18 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               priorTrash.set(id, existingTrash === undefined ? undefined : structuredClone(existingTrash))
             }
             // Persist captured legacy v1 bindings before trashPages emits space/changed or domain.watch callbacks.
-            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+            const reconcileGuard = ports.beginDeleteRollbackGuard?.(actor.spaceId)
+            let rollbackProjected: () => Promise<void> = async () => {}
             try {
+              rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
               await guard(() => ports.space.trashPages(ids))
             } catch (error) {
               try {
                 await rollbackProjected()
               } catch (_rollbackError) {
-                // Best-effort rollback restores prior doc_db rows when trashPages fails.
+                // Best-effort rollback restores prior doc_db rows when projection persist or trashPages fails.
               }
+              reconcileGuard?.rollback()
               throw error
             }
             let trashWritten = false
@@ -1011,6 +1014,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               const dbPatches = await syncDatabaseRowsForPages(
                 ports, actor.spaceId, ids, { kind: 'touch' }, undefined, undefined, preResolvedLinks,
               )
+              reconcileGuard?.commit()
               return { value: null, patches: mergeDocPatches(putAll(ids).patches, dbPatches) }
             } catch (error) {
               if (trashWritten) {
@@ -1039,6 +1043,7 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               } catch (_rollbackError) {
                 // Best-effort rollback restores prior doc_db rows after a failed subtree delete.
               }
+              reconcileGuard?.rollback()
               throw error
             }
           },

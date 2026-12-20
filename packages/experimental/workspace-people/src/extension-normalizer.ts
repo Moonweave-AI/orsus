@@ -633,9 +633,33 @@ async function fetchTextSafe(
     if (Number.isFinite(declaredLength) && declaredLength > MAX_FETCH_BYTES) {
       return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
     }
-    const text = await response.text()
-    if (Buffer.byteLength(text, 'utf8') > MAX_FETCH_BYTES) {
-      return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
+    let text: string
+    if (response.body !== null) {
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder('utf-8')
+      let totalBytes = 0
+      const parts: string[] = []
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          totalBytes += value.byteLength
+          if (totalBytes > MAX_FETCH_BYTES) {
+            await reader.cancel().catch((_cancelError: unknown) => undefined)
+            return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
+          }
+          parts.push(decoder.decode(value, { stream: true }))
+        }
+        parts.push(decoder.decode())
+        text = parts.join('')
+      } finally {
+        reader.releaseLock()
+      }
+    } else {
+      text = await response.text()
+      if (Buffer.byteLength(text, 'utf8') > MAX_FETCH_BYTES) {
+        return { ok: false, error: `response exceeded ${String(MAX_FETCH_BYTES)} bytes` }
+      }
     }
     return { ok: true, text, contentType: response.headers.get('content-type') ?? '' }
   } catch (error) {
@@ -1181,7 +1205,7 @@ async function inspectLocalPath(rawSource: string, localPath: string): Promise<E
               skills.push(plan)
             }
           } else if (entryStat.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-            const stem = basename(entry.name, '.md')
+            const stem = entry.name.slice(0, -3)
             registerUnique(seenNames, stem, entry.name)
             const md = await readContainedText(entryResolved, `skills/${entry.name}`)
             const plan = normalizeSkillMarkdown(md, { slug: stem, source: rawSource, version })
@@ -1647,6 +1671,8 @@ export interface ExtensionRollbackPort {
   discard(token: string | undefined): void
   /** Fail-closed deactivation of a workspace skill row and live registrar entry when override state is unreadable. */
   deactivateSkillFailClosed(spaceId: string, skillId: string): Promise<void>
+  /** Capture a restorer closing over the raw in-memory metadata hints of one skill before a local update. */
+  captureSkillMetaRestore?(spaceId: string, skillId: string): () => void
 }
 
 declare module '@moonweaveai/cordis' {
@@ -2569,6 +2595,17 @@ export function registerExtensionNormalizer(
       }
       if (txError !== undefined) {
         throw txError instanceof Error ? txError : new Error(formatUnknownError(txError))
+      }
+    },
+    captureSkillMetaRestore(spaceId: string, skillId: string): () => void {
+      const prior = skillRegistrar.getRawMeta?.(spaceId, skillId)
+      const snapshot = prior === undefined
+        ? undefined
+        : { ...prior, ...(prior.tags === undefined ? {} : { tags: [...prior.tags] }) }
+      return () => {
+        if (isDisposed()) return
+        skillRegistrar.restoreMeta?.(spaceId, skillId, snapshot)
+        skillRegistrar.sync(spaceId, skillId)
       }
     },
   }

@@ -768,4 +768,43 @@ describe('ExtensionNormalizer 4 canonical tracks & workspace actions', () => {
     expect(host.domain.get('skill', EntityId('dis-fail'), admin)).toMatchObject({ on: false })
     expect(await host.ctx.skills.get('dis-fail')).toBeUndefined()
   })
+
+  it('normalizes uppercase .MD skill stems and rejects oversized streamed HTTP bodies without content-length', async () => {
+    const { inspectInternetExtension } = await import('../src/extension-normalizer.ts')
+    const tempHome = await mkdtemp(join(tmpdir(), 'ext-md-case-'))
+    tempDirs.push(tempHome)
+    const kit = await mkdtemp(join(tmpdir(), 'ext-md-kit-'))
+    tempDirs.push(kit)
+    await mkdir(join(kit, '.claude-plugin'), { recursive: true })
+    await writeFile(join(kit, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'case-kit', version: '1.0.0' }))
+    await mkdir(join(kit, 'skills'), { recursive: true })
+    await writeFile(join(kit, 'skills', 'Alpha.MD'), '---\ndescription: first\n---\nbody1\n', 'utf8')
+    await mkdir(join(kit, 'skills', 'alpha'), { recursive: true })
+    await writeFile(join(kit, 'skills', 'alpha', 'SKILL.md'), '---\ndescription: second\n---\nbody2\n', 'utf8')
+    await expect(inspectInternetExtension(kit)).rejects.toMatchObject({
+      reason: { key: 'extension.invalid-source' },
+    })
+
+    let canceled = false
+    let emitted = 0
+    const fakeFetch: typeof fetch = async () => new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          emitted += 1
+          if (emitted > 100) {
+            controller.close()
+            return
+          }
+          controller.enqueue(new Uint8Array(64 * 1024))
+        },
+        cancel() {
+          canceled = true
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'text/plain' } },
+    )
+    await expect(inspectInternetExtension('https://example.com/plugin.json', { fetchFn: fakeFetch })).rejects.toThrow()
+    expect(canceled).toBe(true)
+    expect(emitted).toBeLessThan(100)
+  })
 })

@@ -86,7 +86,7 @@ interface Refusal {
   readonly reason: string
 }
 
-type PluginEscalation = 'AUTONOMY_PLUGIN_UNAVAILABLE' | 'AUTONOMY_PLUGIN_READ_ONLY'
+type PluginEscalation = 'AUTONOMY_PLUGIN_UNAVAILABLE'
 
 interface ApprovalReceipt {
   readonly revision: number

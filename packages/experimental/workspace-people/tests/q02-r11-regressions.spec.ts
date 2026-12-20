@@ -15,6 +15,7 @@ import { EntityId } from '@moonweaveai/orsus-experimental-workspace-domain'
 import { MemoryStorageMedia } from '@moonweaveai/orsus-agent-loop-testkit'
 import * as peoplePlugin from '../src/index.ts'
 import { peopleDomainSpec } from '../src/index.ts'
+import { rollbackWrittenSkillFile } from '../src/skills.ts'
 import { setup, type Host } from './harness.ts'
 
 const hosts: Host[] = []
@@ -218,5 +219,38 @@ describe('Q02 r11 extension lifecycle and manifest fail-closed regressions', () 
     expect((host.domain.get('skill', EntityId('deact-sk'), admin) as { on?: boolean } | undefined)?.on).toBe(false)
     expect(await host.ctx.skills.get('deact-sk')).toBeUndefined()
     expect((await host.ctx.skills.snapshot()).skills.map(s => s.name)).not.toContain('deact-sk')
+  })
+
+  it('restores prior sparse skill metadata hints via captureSkillMetaRestore and skips clobbering concurrent SKILL.md edits', async () => {
+    const tmpHome = await mkdtemp(join(tmpdir(), 'wp-r11-sparse-'))
+    tempDirs.push(tmpHome)
+    process.env.ORSUS_HOME = tmpHome
+    const skillDir = join(tmpHome, 'skills', 'sparse-local')
+    const skillMd = join(skillDir, 'SKILL.md')
+    await mkdir(skillDir, { recursive: true })
+    const sparseText = '---\nname: sparse-local\ndescription: sparse\n---\n\noriginal body\n'
+    await writeFile(skillMd, sparseText, 'utf8')
+    const host = await setup()
+    hosts.push(host)
+    await host.ctx.plugin(SkillRegistry)
+    const admin = host.human(host.owner)
+    const restoreMeta = host.ctx.extensionInstallRollbacks!.captureSkillMetaRestore!(admin.spaceId, 'sparse-local')
+
+    await host.act('createSkill', { name: 'sparse-local', desc: ['sparse', 'sparse'], body: 'updated body', on: true }, admin)
+    expect((host.domain.get('skill', EntityId('sparse-local'), admin) as { source?: string; version?: string; digest?: string })?.source).toBe('workspace')
+
+    await writeFile(skillMd, sparseText, 'utf8')
+    restoreMeta()
+    const restoredEntity = host.domain.get('skill', EntityId('sparse-local'), admin) as { source?: string; version?: string; digest?: string }
+    expect(restoredEntity?.source).toBeUndefined()
+    expect(restoredEntity?.version).toBeUndefined()
+    expect(restoredEntity?.digest).toBeUndefined()
+
+    const { createHash } = await import('node:crypto')
+    const attemptHash = createHash('sha256').update('attempt-text', 'utf8').digest('hex')
+    const concurrentText = '---\nname: sparse-local\ndescription: concurrent\n---\n\nwinner\n'
+    await writeFile(skillMd, concurrentText, 'utf8')
+    await rollbackWrittenSkillFile(skillDir, skillMd, true, sparseText, attemptHash)
+    expect(await readFile(skillMd, 'utf8')).toBe(concurrentText)
   })
 })

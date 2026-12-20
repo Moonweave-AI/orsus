@@ -725,10 +725,18 @@ export function installTasks(options: InstallTasksOptions): TaskController {
                 return { status: 'killed', detail: 'MCP connection closed' }
               }
               if (stopKind === 'disconnect') {
-                recordOutcomeUnknown(seed, call.rawName, 'disconnect', jobHandle.id)
+                let persistenceNote = ''
+                try {
+                  recordOutcomeUnknown(seed, call.rawName, 'disconnect', jobHandle.id)
+                } catch (persistError: unknown) {
+                  // failedMemory already retained the record; still settle the job with the typed unknown outcome.
+                  const message = persistError instanceof Error ? persistError.message : String(persistError)
+                  persistenceNote = `; durable ledger write failed: ${message}`
+                  ctx.logger.warn(`mcp-client: failed to persist unknown outcome for ${serverName}/${call.rawName} task "${seed.taskId}": ${message}`)
+                }
                 return {
                   status: 'failed',
-                  detail: `[MCP_TASK_OUTCOME_UNKNOWN] external_outcome_unknown: MCP transport closed while task "${seed.taskId}" was running; reconcile remote state before retrying`,
+                  detail: `[MCP_TASK_OUTCOME_UNKNOWN] external_outcome_unknown: MCP transport closed while task "${seed.taskId}" was running; reconcile remote state before retrying${persistenceNote}`,
                 }
               }
               if (error instanceof McpTaskError && error.code === 'MCP_TASK_CANCELLED') {

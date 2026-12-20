@@ -71,6 +71,8 @@ export const projectSchema = z.object({
   goal: z.string().max(200).optional(),
   /** Display label of the key result this project serves. */
   kr: z.string().max(200).optional(),
+  /** Ids of `ctx.automations` rules paused when this project was deleted so restore can re-enable them. */
+  pausedAutomationIds: z.array(id).optional(),
   by: id.optional(),
   rev: z.number().int().positive(),
 })

@@ -10,6 +10,7 @@ import {
 import { scopedTable } from '@moonweaveai/orsus-storage-domain'
 import { ACCESS, Changes, adapterOf, applyPatch, ownRow, resolveKindRef, spaceRows, toJson, undoPatch, type WorkDomain } from './kernel.ts'
 import { freshId, opaqueId, slug } from './ids.ts'
+import type { AutomationsServicePort } from './automations.ts'
 import { cleanHumanTitle, isOpaqueId, parseUuidPrefixedTitle, type ResolveRunTitlePort } from './runs.ts'
 import { BLOCK_KIND, BLOCK_REPEAT, BLOCK_STATE, VIEW_LAYOUT, type BlockRecord, type MilestoneRecord, type TaskRecord, type ViewRecord } from './schema.ts'
 
@@ -401,7 +402,12 @@ function sanitizeBlockTitle(
   return displayWho === undefined ? 'Time block' : `${displayWho}: block`
 }
 
-function linkedRunMeta(domain: WorkDomain, spaceId: string, runId: string | undefined): {
+function linkedRunMeta(
+  domain: WorkDomain,
+  spaceId: string,
+  runId: string | undefined,
+  getAutomations?: () => AutomationsServicePort | undefined,
+): {
   readonly title?: string | undefined
   readonly session?: string | undefined
   readonly task?: TaskRecord | undefined
@@ -413,9 +419,9 @@ function linkedRunMeta(domain: WorkDomain, spaceId: string, runId: string | unde
     const task = linkedRun.task === undefined ? undefined : ACCESS.task.get(domain, spaceId, linkedRun.task)
     return { title: linkedRun.title, session: linkedRun.session, task, owner: linkedRun.agent }
   }
-  const linkedRule = ACCESS.schedule.get(domain, spaceId, runId) ?? ACCESS.automation.get(domain, spaceId, runId)
+  const linkedRule = getAutomations?.()?.get(runId)
   if (linkedRule !== undefined) {
-    return { title: linkedRule.title, owner: linkedRule.owner }
+    return { title: linkedRule.name, owner: linkedRule.authorizer }
   }
   return {}
 }
@@ -425,12 +431,14 @@ function linkedRunMeta(domain: WorkDomain, spaceId: string, runId: string | unde
  * @param workspace - the domain to register with.
  * @param domain - the open work domain.
  * @param resolveRunTitle - optional host port resolving human-readable titles for opaque or UUID-prefixed inputs.
+ * @param getAutomations - optional resolver returning the mounted `ctx.automations` service for linked rule metadata.
  * @returns one disposer.
  */
 export function registerBlocks(
   workspace: WorkspaceDomainService,
   domain: WorkDomain,
   resolveRunTitle?: ResolveRunTitlePort,
+  getAutomations?: () => AutomationsServicePort | undefined,
 ): () => void {
   const sk = workspace.schemaKit
   const idStr = sk.string({ min: 1, max: 120 })
@@ -511,7 +519,7 @@ export function registerBlocks(
         const session = input.session ?? undefined
         const repeat = input.repeat ?? undefined
         const taskRow = taskOf(task, actor)
-        const linked = linkedRunMeta(domain, actor.spaceId, run)
+        const linked = linkedRunMeta(domain, actor.spaceId, run, getAutomations)
         const effectiveTask = taskRow ?? linked.task
         const effectiveSession = session ?? linked.session
         const project = effectiveTask?.project
@@ -561,7 +569,7 @@ export function registerBlocks(
         const nextWho = input.patch.who === undefined ? before.who : input.patch.who
         const nextKind = input.patch.kind ?? before.kind
         const nextRun = input.patch.run === undefined ? before.run : input.patch.run ?? undefined
-        const linked = linkedRunMeta(domain, actor.spaceId, nextRun)
+        const linked = linkedRunMeta(domain, actor.spaceId, nextRun, getAutomations)
         const nextSession = (input.patch.session === undefined ? before.session : input.patch.session ?? undefined) ?? linked.session
         const patch = input.patch.title === undefined
           ? input.patch

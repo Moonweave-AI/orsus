@@ -20,8 +20,8 @@ afterEach(async () => {
   for (const host of hosts.splice(0).reverse()) await host.ctx.fiber.dispose()
 })
 
-async function fixture() {
-  const host = await setup()
+async function fixture(options?: Parameters<typeof setup>[0]) {
+  const host = await setup(options)
   hosts.push(host)
   const actor = host.human(host.owner)
   const act = (name: string, input: unknown, as = actor, force = false) => host.domain.act(name, input, as, { force })
@@ -465,7 +465,7 @@ describe('stream and isolation', () => {
   })
 
   it('creates projects with health/goal/kr/goalId, syncs goals on updateProject, and checks schedule/automation/goal bindings on deleteProject', async () => {
-    const { act, get, host, actor } = await fixture()
+    const { act, get, host, actor } = await fixture({ automations: false })
     const goalState = new Map<string, { id: string; title: string; projects: string[]; rev: number }>()
     goalState.set('g1', { id: 'g1', title: 'Goal One', projects: [], rev: 1 })
     goalState.set('g2', { id: 'g2', title: 'Goal Two', projects: [], rev: 1 })
@@ -511,25 +511,76 @@ describe('stream and isolation', () => {
       ok(await act('updateProject', { id: projId, patch: { goalId: 'g1' } }))
       expect(goalState.get('g1')?.projects).toEqual([projId])
 
-      await new Changes(host.workDomain)
-        .put('schedule', ACCESS.schedule, undefined, {
-          id: 'sc-proj-1', spaceId: host.space.id, title: 'Nightly', owner: host.owner, every: 'Daily', project: projId, paused: false, rev: 1,
-        })
-        .put('automation', ACCESS.automation, undefined, {
-          id: 'au-proj-1', spaceId: host.space.id, title: 'Auto', owner: host.owner, trigger: 'On PR', project: projId, on: true, rev: 1,
-        })
-        .apply(null)
-      ok(await act('createMilestone', { project: projId, title: 'M1', at: 10 }))
+      let liveRules = [
+        {
+          id: 'sc-proj-1', scopePage: host.space.id, authorizer: host.owner, name: 'Nightly',
+          trigger: { kind: 'schedule' }, conditions: {}, actions: [], enabled: true, revision: 1,
+          project: projId, createdAt: 1, updatedAt: 1,
+        },
+        {
+          id: 'au-proj-1', scopePage: host.space.id, authorizer: host.owner, name: 'Auto',
+          trigger: { kind: 'event' }, conditions: {}, actions: [], enabled: true, revision: 1,
+          project: projId, createdAt: 1, updatedAt: 1,
+        },
+      ]
+      const disposeAutomations = host.ctx.provide('automations' as never, {
+        list: () => liveRules,
+        get: (id: string) => liveRules.find(rule => rule.id === id),
+        create: async () => { throw new Error('unused') },
+        update: async (id: string, patch: { enabled?: boolean }, _editor: unknown, expectedRevision?: number) => {
+          const current = liveRules.find(rule => rule.id === id)
+          if (current === undefined) throw new Error(`missing rule ${id}`)
+          if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+          const next = { ...current, ...patch, revision: current.revision + 1 }
+          liveRules = liveRules.map(rule => (rule.id === id ? next : rule))
+          return next
+        },
+        remove: async () => {},
+        previewRunNow: () => ({ revision: 1, wouldRun: [], needsApproval: false, disabled: false }),
+        runNow: async () => { throw new Error('unused') },
+        test: () => ({ matched: false, conditionsPassed: false, wouldRun: [], needsApproval: false }),
+        runs: () => [],
+        onRun: () => () => {},
+      } as never)
+      try {
+        ok(await act('createMilestone', { project: projId, title: 'M1', at: 10 }))
 
-      const blocked = await act('deleteProject', { id: projId })
-      expect(blocked).toMatchObject({ ok: false, status: 'in-use' })
-      if (!blocked.ok && blocked.status === 'in-use') {
-        expect(blocked.bindings.map(b => b.kind).sort()).toEqual(['automation', 'goal', 'schedule'])
+        const blocked = await act('deleteProject', { id: projId })
+        expect(blocked).toMatchObject({ ok: false, status: 'in-use' })
+        if (!blocked.ok && blocked.status === 'in-use') {
+          expect(blocked.bindings.map(b => b.kind).sort()).toEqual(['automation', 'goal', 'schedule'])
+        }
+        ok(await act('deleteProject', { id: projId }, actor, true))
+        expect(liveRules.find(rule => rule.id === 'sc-proj-1')).toMatchObject({ enabled: false, revision: 2 })
+        expect(liveRules.find(rule => rule.id === 'au-proj-1')).toMatchObject({ enabled: false, revision: 2 })
+        expect(goalState.get('g1')?.projects).toEqual([])
+        ok(await act('restoreProject', { id: projId }))
+        expect(liveRules.find(rule => rule.id === 'sc-proj-1')).toMatchObject({ enabled: true, revision: 3 })
+        expect(liveRules.find(rule => rule.id === 'au-proj-1')).toMatchObject({ enabled: true, revision: 3 })
+
+        // Partial pause failure during deleteProject rolls back rule #1 and keeps the project active.
+        let failSecondOnce = true
+        const origUpdate = host.ctx.get('automations') as { update: (id: string, patch: { enabled?: boolean }, editor: unknown, expectedRevision?: number) => Promise<unknown> }
+        const updateSpy = vi.spyOn(origUpdate, 'update').mockImplementation(async (id, patch, editor, expectedRevision) => {
+          if (id === 'au-proj-1' && patch.enabled === false && failSecondOnce) {
+            failSecondOnce = false
+            throw new Error('pause rule #2 failed')
+          }
+          const current = liveRules.find(rule => rule.id === id)
+          if (current === undefined) throw new Error(`missing rule ${id}`)
+          if (expectedRevision !== undefined && current.revision !== expectedRevision) throw new Error('rev mismatch')
+          const next = { ...current, ...patch, revision: current.revision + 1 }
+          liveRules = liveRules.map(rule => (rule.id === id ? next : rule))
+          return next
+        })
+        await expect(act('deleteProject', { id: projId }, actor, true)).rejects.toThrow('pause rule #2 failed')
+        updateSpy.mockRestore()
+        expect(get('project', projId)).toMatchObject({ status: 'active' })
+        expect(liveRules.find(rule => rule.id === 'sc-proj-1')).toMatchObject({ enabled: true })
+        expect(liveRules.find(rule => rule.id === 'au-proj-1')).toMatchObject({ enabled: true })
+      } finally {
+        disposeAutomations()
       }
-      ok(await act('deleteProject', { id: projId }, actor, true))
-      expect(ACCESS.schedule.get(host.workDomain, host.space.id, 'sc-proj-1')).toMatchObject({ paused: true, pausedBy: 'project' })
-      expect(ACCESS.automation.get(host.workDomain, host.space.id, 'au-proj-1')).toMatchObject({ on: false, pausedBy: 'project' })
-      expect(goalState.get('g1')?.projects).toEqual([])
       const secondId = ok(await act('createProject', { name: 'CrashCheck' })).value as string
       disposeGoalKind()
       const disposeBroken = host.domain.registerKind('goal', {
