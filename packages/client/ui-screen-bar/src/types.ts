@@ -1,12 +1,14 @@
 /**
- * Browser-safe vocabulary for `@moonweaveai/orsus-experimental-client-ui-screen-bar`:
+ * Browser-safe vocabulary for `@moonweaveai/orsus-client-ui-screen-bar`:
  * floating bar states, review card evidence, live OS permissions, streaming voice events,
  * preload bridge interfaces, and validated timing configuration types.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/types
+ * @module @moonweaveai/orsus-client-ui-screen-bar/types
  */
 
-import type { SpeechProviderInfo, SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import type { ComputerActApprovalPayload } from '@moonweaveai/orsus-user-approval/types'
+
+/** Supported mono PCM-16 input sample rates in Hz for real-time streaming recognition. */
+export type SpeechSampleRate = 16000 | 24000 | 48000
 
 /** Horizontal snap positions remembered per display for the floating 560 px pill. */
 export type ScreenBarSnapPosition = 'left' | 'center' | 'right'
@@ -242,7 +244,51 @@ export type ScreenBarPermissionsReport =
   }
 
 /** Public speech provider facts surfaced to the bar so cloud speech shows its indicator badge. */
-export type ScreenBarSpeechProviderMeta = Pick<SpeechProviderInfo, 'id' | 'name' | 'location'>
+export interface ScreenBarSpeechProviderMeta {
+  /** Provider identifier reported by Host speech recognition. */
+  readonly id: string
+  /** Display name of the active speech provider. */
+  readonly name: string
+  /** Whether recognition runs locally on the Host or via a cloud endpoint. */
+  readonly location: 'host-local' | 'cloud'
+}
+
+/** Incremental recognition event emitted by a Host streaming speech provider. */
+export type ScreenBarSpeechStreamEvent =
+  | { readonly kind: 'speech-start' }
+  | { readonly kind: 'partial'; readonly text: string }
+  | { readonly kind: 'speech-end' }
+  | { readonly kind: 'final'; readonly text: string; readonly startMs: number; readonly endMs: number }
+
+/** Structural streaming speech handle compatible with `ctx.speechToText.openStream`. */
+export interface ScreenBarSpeechStream extends AsyncDisposable {
+  /** Feed one mono signed 16-bit PCM frame at the stream's resolved sample rate. */
+  push(frame: Int16Array): void
+  /** Signal end of caller audio so pending speech flushes to a final event. */
+  finish(): void
+  /** Incremental recognition events produced until finish, disposal, or cancellation. */
+  readonly results: AsyncIterable<ScreenBarSpeechStreamEvent>
+}
+
+/** Caller streaming selection passed to `resolveStream`. */
+export interface ScreenBarSpeechStreamRequest {
+  /** Optional language hint. */
+  readonly language?: string
+  /** Optional explicit provider identifier override. */
+  readonly providerId?: string
+  /** Mono PCM-16 input sample rate in Hz. */
+  readonly sampleRate: SpeechSampleRate
+}
+
+/** Resolved streaming selection pinning the provider metadata, language, and sample rate. */
+export interface ScreenBarSpeechStreamSpec {
+  /** Resolved language hint. */
+  readonly language: string
+  /** Resolved mono PCM-16 input sample rate in Hz. */
+  readonly sampleRate: SpeechSampleRate
+  /** Registered provider metadata facade. */
+  readonly provider: { readonly info: ScreenBarSpeechProviderMeta }
+}
 
 /** Live voice recognition event delivered from Host `ctx.speechToText.openStream` to the bar. */
 export type ScreenBarVoiceEvent =

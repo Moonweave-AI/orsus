@@ -84,7 +84,7 @@ describe('ScreenBar states and accessibility', () => {
         listening: true,
         level: 0.3,
         interimText: '',
-        provider: { id: 'cloud-1' as never, name: 'OpenAI Realtime', location: 'cloud' },
+        provider: { id: 'cloud-1', name: 'OpenAI Realtime', location: 'cloud' },
       },
       onSubmit,
       onClose,

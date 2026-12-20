@@ -1,8 +1,7 @@
 import { defineConfig } from 'tsdown'
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { repositoryClientBuildEnvironment, resolveClientBuildEnvironment } from '../../scripts/client-build-environment.ts'
 import { packagedImportsPlugin } from './scripts/desktop-bundle-imports.mjs'
@@ -94,57 +93,26 @@ export default defineConfig([
           },
         },
       })
-      const screenBarEntry = resolve(REPOSITORY_ROOT, 'packages/experimental/client-ui-screen-bar/src/client/bar-entry.tsx')
-      if (existsSync(screenBarEntry)) {
-        const themeStylesDir = resolve(REPOSITORY_ROOT, 'packages/client/ui-theme/src/styles')
-        const virtualEntryId = resolve(fileURLToPath(new URL('.', import.meta.url)), '__orsus_screen_bar_entry__.tsx')
-        const screenBarSource = [
-          `import ${JSON.stringify(resolve(themeStylesDir, 'tokens.css'))}`,
-          `import ${JSON.stringify(resolve(themeStylesDir, 'base.css'))}`,
-          `import ${JSON.stringify(resolve(themeStylesDir, 'design-platform.css'))}`,
-          `import { mountScreenBarApp } from ${JSON.stringify(screenBarEntry)}`,
-          "const palette = window.matchMedia('(prefers-color-scheme: dark)')",
-          "const syncPalette = () => { document.body.toggleAttribute('data-ds-dark-theme', palette.matches) }",
-          'syncPalette()',
-          "palette.addEventListener('change', syncPalette)",
-          "const container = document.getElementById('root')",
-          "if (container === null) throw new Error('desktop screen-bar: missing React root')",
-          'const unmount = mountScreenBarApp(container)',
-          "window.addEventListener('pagehide', () => {",
-          "  palette.removeEventListener('change', syncPalette)",
-          '  unmount()',
-          '}, { once: true })',
-        ].join('\n')
-        await build({
-          configFile: false,
-          plugins: [{
-            name: 'desktop-screen-bar-entry',
-            enforce: 'pre',
-            resolveId(id) {
-              return id === virtualEntryId ? virtualEntryId : undefined
-            },
-            load(id) {
-              return id === virtualEntryId ? screenBarSource : undefined
-            },
-          }],
-          root: fileURLToPath(new URL('.', import.meta.url)),
-          esbuild: { jsx: 'automatic' },
-          define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-          build: {
-            outDir: 'lib/screen-bar',
-            emptyOutDir: true,
-            lib: {
-              entry: virtualEntryId,
-              formats: ['iife'],
-              name: 'DesktopScreenBar',
-              fileName: () => 'bar.js',
-              cssFileName: 'bar',
-            },
+      await build({
+        configFile: false,
+        root: fileURLToPath(new URL('.', import.meta.url)),
+        esbuild: { jsx: 'automatic' },
+        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        build: {
+          outDir: 'lib/screen-bar',
+          emptyOutDir: true,
+          lib: {
+            entry: 'src/client/screen-bar.tsx',
+            formats: ['iife'],
+            name: 'DesktopScreenBar',
+            fileName: () => 'bar.js',
+            cssFileName: 'bar',
           },
-        })
-        await writeFile(
-          new URL('./lib/screen-bar/index.html', import.meta.url),
-          `<!doctype html>
+        },
+      })
+      await writeFile(
+        new URL('./lib/screen-bar/index.html', import.meta.url),
+        `<!doctype html>
 <html lang="en" style="background:transparent">
 <head>
 <meta charset="utf-8">
@@ -158,9 +126,8 @@ export default defineConfig([
 </body>
 </html>
 `,
-          'utf8',
-        )
-      }
+        'utf8',
+      )
     },
     deps: { neverBundle: ['electron'] },
   },

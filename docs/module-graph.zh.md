@@ -185,6 +185,7 @@ flowchart TD
     pkg_client_ui_reference["client-ui-reference"]
     pkg_client_ui_renderer["client-ui-renderer"]
     pkg_client_ui_schedule["client-ui-schedule"]
+    pkg_client_ui_screen_bar["client-ui-screen-bar"]
     pkg_client_ui_secret_mask["client-ui-secret-mask"]
     pkg_client_ui_session["client-ui-session"]
     pkg_client_ui_settings["client-ui-settings"]
@@ -285,7 +286,6 @@ flowchart TD
     pkg_experimental_client_ui_knowledge["experimental-client-ui-knowledge"]
     pkg_experimental_client_ui_messages["experimental-client-ui-messages"]
     pkg_experimental_client_ui_people["experimental-client-ui-people"]
-    pkg_experimental_client_ui_screen_bar["experimental-client-ui-screen-bar"]
     pkg_experimental_client_ui_session_workbench["experimental-client-ui-session-workbench"]
     pkg_experimental_client_ui_space_views["experimental-client-ui-space-views"]
     pkg_experimental_client_ui_voice_input["experimental-client-ui-voice-input"]
@@ -2314,6 +2314,7 @@ flowchart TD
 | [`client-ui-reference`](../packages/client/ui-reference) | `client` | — |
 | [`client-ui-renderer`](../packages/client/ui-renderer) | `client` | — |
 | [`client-ui-schedule`](../packages/client/ui-schedule) | `client` | — |
+| [`client-ui-screen-bar`](../packages/client/ui-screen-bar) | `client` | — |
 | [`client-ui-secret-mask`](../packages/client/ui-secret-mask) | `client` | — |
 | [`client-ui-session`](../packages/client/ui-session) | `client` | — |
 | [`client-ui-settings`](../packages/client/ui-settings) | `client` | — |
@@ -2355,7 +2356,6 @@ flowchart TD
 | [`experimental-client-ui-files`](../packages/experimental/client-ui-files) | `experimental` | — |
 | [`experimental-client-ui-messages`](../packages/experimental/client-ui-messages) | `experimental` | — |
 | [`experimental-client-ui-people`](../packages/experimental/client-ui-people) | `experimental` | — |
-| [`experimental-client-ui-screen-bar`](../packages/experimental/client-ui-screen-bar) | `experimental` | — |
 | [`experimental-client-ui-voice-input`](../packages/experimental/client-ui-voice-input) | `experimental` | — |
 | [`experimental-client-ui-work`](../packages/experimental/client-ui-work) | `experimental` | — |
 | [`experimental-client-workspace-store`](../packages/experimental/client-workspace-store) | `experimental` | — |

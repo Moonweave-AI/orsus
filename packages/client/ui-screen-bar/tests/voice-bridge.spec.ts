@@ -5,39 +5,101 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { FakeSpeechStreamProvider } from '@moonweaveai/orsus-experimental-speech-to-text/fake-stream'
-import type { SpeechProviderId, SpeechStreamRequest, SpeechStreamSpec } from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import { resolveScreenBarConfig } from '../src/config.ts'
 import { decodeOaf1Frame, encodeOaf1Frame, Oaf1FrameError, Oaf1StreamDecoder } from '../src/oaf1.ts'
 import { ScreenVoiceStreamBridge, type ScreenBarSpeechServiceFacade } from '../src/voice-bridge.ts'
-import type { ScreenBarVoiceEvent } from '../src/types.ts'
+import type {
+  ScreenBarSpeechProviderMeta,
+  ScreenBarSpeechStream,
+  ScreenBarSpeechStreamEvent,
+  ScreenBarSpeechStreamRequest,
+  ScreenBarSpeechStreamSpec,
+  ScreenBarVoiceEvent,
+} from '../src/types.ts'
+
+interface ScriptStep {
+  readonly afterFrames?: number
+  readonly onFinish?: boolean
+  readonly event: ScreenBarSpeechStreamEvent
+}
+
+function createFakeSpeechProvider(info: ScreenBarSpeechProviderMeta, script: readonly ScriptStep[]) {
+  const pushedFrames: Int16Array[] = []
+  let activeCount = 0
+  return {
+    info,
+    pushedFrames,
+    get activeCount(): number { return activeCount },
+    openStream(): ScreenBarSpeechStream {
+      activeCount++
+      const queue: ScreenBarSpeechStreamEvent[] = []
+      const waiters: Array<() => void> = []
+      let closed = false
+      let disposed = false
+      const wake = (): void => {
+        while (waiters.length > 0) waiters.shift()?.()
+      }
+      const emit = (event: ScreenBarSpeechStreamEvent): void => {
+        queue.push(event)
+        wake()
+      }
+      return {
+        push(frame: Int16Array): void {
+          pushedFrames.push(frame.slice())
+          for (const step of script) {
+            if (step.afterFrames === pushedFrames.length) emit(step.event)
+          }
+        },
+        finish(): void {
+          for (const step of script) {
+            if (step.onFinish) emit(step.event)
+          }
+          closed = true
+          wake()
+        },
+        results: {
+          async *[Symbol.asyncIterator](): AsyncIterator<ScreenBarSpeechStreamEvent> {
+            while (true) {
+              if (queue.length > 0) {
+                yield queue.shift()!
+                continue
+              }
+              if (closed || disposed) return
+              await new Promise<void>((resolve) => { waiters.push(resolve) })
+            }
+          },
+        },
+        async [Symbol.asyncDispose](): Promise<void> {
+          if (disposed) return
+          disposed = true
+          closed = true
+          activeCount--
+          wake()
+        },
+      }
+    },
+  }
+}
 
 describe('Host ScreenVoiceStreamBridge over OAF1 binary audio -> ctx.speechToText.openStream', () => {
   it('decodes fragmented OAF1 frames, streams to openStream, reports cloud provider location, and flushes final', async () => {
-    const fakeProvider = new FakeSpeechStreamProvider({
-      id: 'openai-realtime' as SpeechProviderId,
-      name: 'OpenAI Realtime',
-      location: 'cloud',
-      script: [
+    const fakeProvider = createFakeSpeechProvider(
+      { id: 'openai-realtime', name: 'OpenAI Realtime', location: 'cloud' },
+      [
         { afterFrames: 1, event: { kind: 'speech-start' } },
         { afterFrames: 1, event: { kind: 'partial', text: 'Export Q4' } },
         { onFinish: true, event: { kind: 'speech-end' } },
         { onFinish: true, event: { kind: 'final', text: 'Export Q4 deck', startMs: 0, endMs: 40 } },
       ],
-    })
+    )
 
     const speechToText: ScreenBarSpeechServiceFacade = {
-      resolveStream: (request: SpeechStreamRequest): SpeechStreamSpec => ({
+      resolveStream: (request: ScreenBarSpeechStreamRequest): ScreenBarSpeechStreamSpec => ({
         provider: fakeProvider,
         language: request.language ?? 'auto',
         sampleRate: request.sampleRate,
       }),
-      openStream: (specOrRequest, signal) => {
-        const spec = 'provider' in specOrRequest
-          ? specOrRequest
-          : speechToText.resolveStream(specOrRequest)
-        return fakeProvider.openStream({ language: spec.language, sampleRate: spec.sampleRate }, signal ?? new AbortController().signal)
-      },
+      openStream: () => fakeProvider.openStream(),
     }
 
     const events: ScreenBarVoiceEvent[] = []

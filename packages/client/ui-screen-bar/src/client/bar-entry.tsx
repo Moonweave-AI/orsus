@@ -1,7 +1,7 @@
 /**
  * Standalone DOM mount entry for the dedicated Electron screen bar window (`orsus-app://screen-bar/`).
  * Subscribes solely to `window.orsusScreenBar` preload API without loading the primary client store.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/bar-entry
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/bar-entry
  */
 
 import { createRoot, type Root } from 'react-dom/client'

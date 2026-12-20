@@ -1,11 +1,10 @@
 /**
  * Binary `OAF1` PCM-S16LE wire codec matching `apps/desktop/src/host-protocol.ts` byte-for-byte.
  * Shared by the Host voice-stream bridge and deterministic binary audio tests.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/oaf1
+ * @module @moonweaveai/orsus-client-ui-screen-bar/oaf1
  */
 
-import type { SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
-import type { ScreenBarAudioFrameMetadata } from './types.ts'
+import type { ScreenBarAudioFrameMetadata, SpeechSampleRate } from './types.ts'
 
 /** 4-byte ASCII magic header (`OAF1`) for binary screen audio frames. */
 export const OAF1_MAGIC = new Uint8Array([0x4f, 0x41, 0x46, 0x31])

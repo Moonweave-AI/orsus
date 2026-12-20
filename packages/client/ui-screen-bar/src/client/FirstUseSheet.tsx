@@ -3,7 +3,7 @@
  * Displays live status for Screen Recording, Accessibility, Input Monitoring, and Microphone,
  * provides one-click Settings deep links / OS prompts, polls live status while visible, and
  * enforces required grants before starting a full-screen session.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/FirstUseSheet
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/FirstUseSheet
  */
 
 import { useEffect, useRef } from 'react'

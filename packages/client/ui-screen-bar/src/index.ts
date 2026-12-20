@@ -1,8 +1,8 @@
 /**
- * Host facade for `@moonweaveai/orsus-experimental-client-ui-screen-bar`: validated configuration,
+ * Host facade for `@moonweaveai/orsus-client-ui-screen-bar`: validated configuration,
  * `OAF1` binary audio frame codec, and `ScreenVoiceStreamBridge` connecting bar audio packets to
  * `ctx.speechToText.openStream`. Browser UI lives under the `./client` entrypoint.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar
+ * @module @moonweaveai/orsus-client-ui-screen-bar
  */
 
 import type { Context } from '@moonweaveai/cordis'
@@ -36,7 +36,7 @@ export {
 export type * from './types.ts'
 
 /** Cordis plugin name for the floating screen bar Host marker. */
-export const name = 'experimental-client-ui-screen-bar'
+export const name = 'client-ui-screen-bar'
 
 /**
  * Validate Host-side configuration and mount the Electron Main <-> Host screen IPC bridge

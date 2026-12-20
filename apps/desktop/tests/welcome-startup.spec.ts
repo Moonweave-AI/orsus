@@ -63,6 +63,7 @@ vi.mock('electron', () => ({
     getPreferredSystemLanguages: () => ['en-US'],
     on: (name: string, callback: (...args: unknown[]) => void) => { state.appListeners.set(name, callback) },
     focus: state.focusApp,
+    setActivationPolicy: vi.fn(),
     quit: state.quit,
     exit: vi.fn(),
   },
@@ -88,6 +89,7 @@ vi.mock('electron', () => ({
   net: { fetch: vi.fn() },
   nativeTheme: state.nativeTheme,
   session: { defaultSession: {
+    cookies: { get: vi.fn(async () => []) },
     setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn(), webRequest: { onBeforeSendHeaders: vi.fn() },
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: vi.fn() },
@@ -100,6 +102,24 @@ vi.mock('electron', () => ({
   nativeImage: { createFromPath: (path: string) => ({ path }) },
 }))
 // The Windows tray relabels through Menu as well; keep the menu call counts below platform-neutral.
+vi.mock('../src/screen-shell.ts', () => ({ DesktopScreenShell: class {
+  start() { return { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } }
+  setLocale() {}
+  barWebContents() { return undefined }
+  handleHostMessage() {}
+  primaryWindowShown() {}
+  primaryWindowHidden() {}
+  status() { return { active: false, running: false, phase: 'idle' as const, barExpanded: false } }
+  openFromEntry() {}
+  showFirstUseAgain() { return { completed: false, show: true } }
+  openPermissionSettings() { return Promise.resolve(true) }
+  toggleBarFromTray() {}
+  stopFromTray() {}
+  recheckPermissionsOnFocus() { return Promise.resolve() }
+  probePermissions() { return Promise.resolve({ platform: 'win32' as const, status: 'not-required' as const, message: 'nothing to grant' as const, permissions: [] }) }
+  inspect() { return { shortcutStatus: { accelerator: 'Control+Alt+Space', registered: true as const, conflict: false as const } } }
+  dispose() {}
+} }))
 vi.mock('../src/tray.ts', () => ({ DesktopTray: class { relabel() {} dispose() {} } }))
 
 vi.mock('../src/paths.ts', () => ({ resolveDesktopPaths: () => ({ profile: '/profile' }) }))
@@ -112,10 +132,13 @@ vi.mock('../src/project-manager.ts', () => ({ DesktopProjectManager: class {
   applyRelease = vi.fn(async () => {})
   canRecoverProfile = vi.fn(() => true)
 } }))
-vi.mock('../src/host-process.ts', () => ({
+vi.mock('../src/host-process.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/host-process.ts')>(),
   DesktopHostProcess: class {
     start = state.startHost
     stop = state.stopHost
+    sendScreenMessage = vi.fn()
+    sendAgentTabMessage = vi.fn()
     fetch() {
       return Promise.resolve(Response.json({
         loggedIn: false, hasApiKey: state.hasApiKey, writable: true, localePreference: state.preference,

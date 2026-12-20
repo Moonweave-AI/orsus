@@ -40,7 +40,7 @@ release ID 取自原打包产物清单。打包时优先使用表单 `test_relea
 | <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/mac-arm64/orsus-1.0.0-mac-arm64.dmg">orsus-1.0.0-mac-arm64.dmg</a> | 11 字节 | <code>eac5da462cb16554774d722fa4093739ffc9ade2f4c6e8ee54041e71908f1408</code> |
 | <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/mac-arm64/orsus-1.0.0-mac-arm64.zip">orsus-1.0.0-mac-arm64.zip</a> | 23 字节 | <code>7039e7b3e00d39fbfb2948ba31b6216ac9ffff01b4117a1cec08025255d9ad10</code> |
 | <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/bin/mac-arm64/orsus-1.0.0-mac-arm64.zip.blockmap">orsus-1.0.0-mac-arm64.zip.blockmap</a> | 16 字节 | <code>4fd6c7d73e713d7f54f173dfc845d046d267f9e62c80a92670b0696131bfb74a</code> |
-| <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/mac-arm64/nightly-mac.yml">nightly-mac.yml</a> | 269 字节 | <code>26cf7446b6baa730cb69989e92451e91050d2d7067555b82f31a9865037c1fbc</code> |
+| <a href="https&#58;//example.com/orsus-desk/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/feeds/mac-arm64/nightly-mac.yml">nightly-mac.yml</a> | 267 字节 | <code>d8a79676c7d7e0f5041b79fe7f8b14b36a8df3deebad568f6759865a16cbab21</code> |
 
 </details>
 

@@ -3,13 +3,13 @@ description: "全屏电脑操作的悬浮控制栏、发送前确认卡片、首
 kind: "package-reference"
 ---
 
-# @moonweaveai/orsus-experimental-client-ui-screen-bar
+# @moonweaveai/orsus-client-ui-screen-bar
 
 [English](README.md) | 中文
 
 ## 概述
 
-浮条随会话状态接收桌面端的语言设置。更改语言时保留语音连接和待审核操作。此实验性双面（Host/Client）包提供 560 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
+浮条随会话状态接收桌面端的语言设置。更改语言时保留语音连接和待审核操作。此双面（Host/Client）客户端包提供 560 px 悬浮全屏控制栏（`ScreenBar`、`ScreenBarApp`）、不超过 360 px 的附着确认卡片（`ReviewCard`）、首次使用权限引导面板（`FirstUseSheet`）及流式语音管线（`ScreenBarVoiceCapture`、`SpeculativeVoiceController`、`ScreenVoiceStreamBridge`）。全部界面文案由中英类型字典（`locales.ts`）管理，样式仅消费规范 `--dsw-*` 主题令牌，并通过二进制 `OAF1` 帧将 16 kHz 20 ms PCM 音频流送至 Host 的 `ctx.speechToText.openStream`。
 
 ## 目录
 
@@ -56,7 +56,7 @@ Host 侧（`src/index.ts`、`tsconfig.host.json`）导出经 Schemastery 校验�
 <a id="further-exploration"></a>
 ## 进一步探索
 
-[全屏电脑操作会话](../screen-session/README.zh.md)
+[全屏电脑操作会话](../../experimental/screen-session/README.zh.md)
 
 -----
 

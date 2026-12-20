@@ -1,7 +1,7 @@
 /**
- * Locale-owned English and Chinese copy for `@moonweaveai/orsus-experimental-client-ui-screen-bar`.
+ * Locale-owned English and Chinese copy for `@moonweaveai/orsus-client-ui-screen-bar`.
  * Every visible label, accessible name, tooltip, keycap, permission status, and privacy notice lives here.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/locales
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/locales
  */
 
 import type {} from '@moonweaveai/orsus-client-ui-slots'
@@ -152,7 +152,7 @@ export const zh = {
   'intro.showAgain': '再次查看使用说明',
 } as const
 
-/** Closed union of translation keys for `@moonweaveai/orsus-experimental-client-ui-screen-bar`. */
+/** Closed union of translation keys for `@moonweaveai/orsus-client-ui-screen-bar`. */
 export type ScreenBarKey = keyof typeof zh
 
 /** English dictionary matching the complete key set of {@link zh}. */

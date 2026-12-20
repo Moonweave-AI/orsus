@@ -1,23 +1,23 @@
 /**
  * Host-side bridge connecting binary `OAF1` audio frames from the screen bar window to
  * `ctx.speechToText.openStream` (`CU-7`) and emitting live transcript + provider metadata events back to the bar.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/voice-bridge
+ * @module @moonweaveai/orsus-client-ui-screen-bar/voice-bridge
  */
 
-import type {
-  SpeechProviderId,
-  SpeechStream,
-  SpeechStreamEvent,
-  SpeechStreamRequest,
-  SpeechStreamSpec,
-} from '@moonweaveai/orsus-experimental-speech-to-text/types'
 import { Oaf1StreamDecoder, type Oaf1Frame } from './oaf1.ts'
-import type { ScreenBarSpeechProviderMeta, ScreenBarVoiceEvent } from './types.ts'
+import type {
+  ScreenBarSpeechProviderMeta,
+  ScreenBarSpeechStream,
+  ScreenBarSpeechStreamEvent,
+  ScreenBarSpeechStreamRequest,
+  ScreenBarSpeechStreamSpec,
+  ScreenBarVoiceEvent,
+} from './types.ts'
 
 /** Minimal Host `ctx.speechToText` surface consumed by {@link ScreenVoiceStreamBridge}. */
 export interface ScreenBarSpeechServiceFacade {
-  resolveStream(request: SpeechStreamRequest): SpeechStreamSpec
-  openStream(specOrRequest: SpeechStreamSpec | SpeechStreamRequest, signal?: AbortSignal): SpeechStream
+  resolveStream(request: ScreenBarSpeechStreamRequest): ScreenBarSpeechStreamSpec
+  openStream(specOrRequest: ScreenBarSpeechStreamSpec | ScreenBarSpeechStreamRequest, signal?: AbortSignal): ScreenBarSpeechStream
 }
 
 /** Options configuring {@link ScreenVoiceStreamBridge}. */
@@ -25,7 +25,7 @@ export interface ScreenVoiceStreamBridgeOptions {
   /** Host streaming speech service (`ctx.speechToText`). */
   readonly speechToText: ScreenBarSpeechServiceFacade
   /** Optional explicit provider id override; defaults to composition selection. */
-  readonly providerId?: SpeechProviderId
+  readonly providerId?: string
   /** Optional explicit language hint; defaults to composition selection. */
   readonly language?: string
   /** Receives provider metadata, interim partials, finals, and structured errors for the bar renderer. */
@@ -34,7 +34,7 @@ export interface ScreenVoiceStreamBridgeOptions {
 
 interface ActiveVoiceStream {
   readonly streamId: number
-  readonly stream: SpeechStream
+  readonly stream: ScreenBarSpeechStream
   readonly provider: ScreenBarSpeechProviderMeta
   readonly abort: AbortController
   readonly pump: Promise<void>
@@ -55,7 +55,7 @@ function downmixToMono(pcm: Int16Array, channels: number): Int16Array {
   return mono
 }
 
-function mapSpeechEvent(event: SpeechStreamEvent): ScreenBarVoiceEvent {
+function mapSpeechEvent(event: ScreenBarSpeechStreamEvent): ScreenBarVoiceEvent {
   switch (event.kind) {
     case 'speech-start':
       return { kind: 'speech-start' }
@@ -75,7 +75,7 @@ function mapSpeechEvent(event: SpeechStreamEvent): ScreenBarVoiceEvent {
  */
 export class ScreenVoiceStreamBridge {
   private readonly speechToText: ScreenBarSpeechServiceFacade
-  private readonly providerId: SpeechProviderId | undefined
+  private readonly providerId: string | undefined
   private readonly language: string | undefined
   private readonly onVoiceEvent: (event: ScreenBarVoiceEvent) => void
   private readonly decoder = new Oaf1StreamDecoder()
@@ -182,7 +182,7 @@ export class ScreenVoiceStreamBridge {
 
   private openStreamForFrame(frame: Oaf1Frame): ActiveVoiceStream | undefined {
     try {
-      const request: SpeechStreamRequest = {
+      const request: ScreenBarSpeechStreamRequest = {
         sampleRate: frame.sampleRate,
         ...(this.providerId === undefined ? {} : { providerId: this.providerId }),
         ...(this.language === undefined ? {} : { language: this.language }),

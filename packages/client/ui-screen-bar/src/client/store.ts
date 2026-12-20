@@ -1,7 +1,7 @@
 /**
  * Instance-scoped state store for first-use onboarding visibility (`"Show again"` hook for Settings `CU-11`
  * and bar menu) and local snap-position memory. Zero module-level singletons.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/store
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/store
  */
 
 import type { ScreenBarFirstUseState, ScreenBarSnapPosition } from '../types.ts'

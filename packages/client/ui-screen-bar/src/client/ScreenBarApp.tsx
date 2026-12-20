@@ -2,7 +2,7 @@
  * Preload-connected floating screen bar application combining {@link ScreenBar},
  * {@link SpeculativeVoiceController}, {@link ScreenBarVoiceCapture}, live OS permissions,
  * first-use onboarding state, and `⌘D` push-to-talk / toggle shortcuts.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/ScreenBarApp
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/ScreenBarApp
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'

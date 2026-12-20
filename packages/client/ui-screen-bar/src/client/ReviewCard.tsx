@@ -2,7 +2,7 @@
  * Attached `<= 360 px` review card rendered beneath the floating pill before any committing step.
  * Displays a zoomed target crop, `"What goes out"` summary/recipients/attachment, Allow (`⌘↵`),
  * Deny (`D`), and `"I'll do it"` takeover. `Escape` NEVER approves or denies a review.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/client/ReviewCard
+ * @module @moonweaveai/orsus-client-ui-screen-bar/client/ReviewCard
  */
 
 import { useEffect, useRef } from 'react'

@@ -338,12 +338,12 @@ describe('CU-15 ScreenBarApp streaming voice, 600ms speculative start, steering,
 
     // Local provider shows no cloud badge; switching to cloud provider shows the cloud badge immediately.
     act(() => {
-      mock.pushVoice({ kind: 'provider', provider: { id: 'local' as never, name: 'Local Zipformer', location: 'host-local' } })
+      mock.pushVoice({ kind: 'provider', provider: { id: 'local', name: 'Local Zipformer', location: 'host-local' } })
     })
     expect(screen.queryByText('Cloud speech')).toBeNull()
 
     act(() => {
-      mock.pushVoice({ kind: 'provider', provider: { id: 'cloud' as never, name: 'OpenAI Realtime', location: 'cloud' } })
+      mock.pushVoice({ kind: 'provider', provider: { id: 'cloud', name: 'OpenAI Realtime', location: 'cloud' } })
     })
     expect(screen.getByText('Cloud speech')).toBeTruthy()
 

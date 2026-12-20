@@ -1,12 +1,11 @@
 /**
- * Validated configuration schema and explicit resolver for `@moonweaveai/orsus-experimental-client-ui-screen-bar`.
+ * Validated configuration schema and explicit resolver for `@moonweaveai/orsus-client-ui-screen-bar`.
  * Every timing threshold, sample rate, and cadence is configurable rather than hardcoded.
- * @module @moonweaveai/orsus-experimental-client-ui-screen-bar/config
+ * @module @moonweaveai/orsus-client-ui-screen-bar/config
  */
 
 import z from '@moonweaveai/schemastery'
-import type { SpeechSampleRate } from '@moonweaveai/orsus-experimental-speech-to-text/types'
-import type { ResolvedScreenBarConfig, ScreenBarConfigInput } from './types.ts'
+import type { ResolvedScreenBarConfig, ScreenBarConfigInput, SpeechSampleRate } from './types.ts'
 
 /** Validated configuration object accepted by Cordis loader entries for this package. */
 export interface ScreenBarPluginConfig {

@@ -621,7 +621,7 @@ sock.on('error', (err) => { clearTimeout(timer); process.stderr.write(String(err
       namePrefix: prefix,
       dataStreams: 'admin-only',
       pull: 'never',
-      requestTimeoutMs: 60_000,
+      requestTimeoutMs: 120_000,
     }), {
       dockerHost: process.env.DOCKER_HOST,
       homeDir: homedir(),

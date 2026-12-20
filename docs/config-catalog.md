@@ -718,6 +718,49 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-plugin-manager -->
 
+<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-screen-bar -->
+<a id="moonweaveaiorsus-client-ui-screen-bar"></a>
+
+## `@moonweaveai/orsus-client-ui-screen-bar`
+
+- `source`: [`packages/client/ui-screen-bar/src/config.ts:11`](../packages/client/ui-screen-bar/src/config.ts)
+
+```ts config-catalog
+/** Validated configuration object accepted by Cordis loader entries for this package. */
+export interface ScreenBarPluginConfig {
+  /** Milliseconds an unchanged partial transcript must remain stable before speculative task start. */
+  readonly speculativeStableMs: number
+  /** Minimum character count required before speculative task start triggers. */
+  readonly speculativeMinChars: number
+  /** Maximum RMS audio energy level allowed during the stable partial window before speculative start. */
+  readonly speculativeEnergyCeiling: number
+  /** Target refresh rate in frames per second for the live voice waveform indicator. */
+  readonly waveformFps: number
+  /** Countdown duration in milliseconds before a human-takeover pause automatically resumes. */
+  readonly pauseResumeMs: number
+  /** Window in milliseconds for detecting a double-Escape stop or draft-clear chord. */
+  readonly stopChordMs: number
+  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on the dictation shortcut. */
+  readonly pushToTalkHoldMs: number
+  /** Duration in milliseconds that a mid-run voice steering echo remains visible in the bar. */
+  readonly heardEchoMs: number
+  /** Polling interval in milliseconds for refreshing OS permission statuses while the first-use sheet is visible. */
+  readonly permissionsPollMs: number
+  /** PCM input sample rate in Hertz encoded into `OAF1` voice frames. */
+  readonly audioSampleRate: SpeechSampleRate
+  /** Duration in milliseconds of each PCM frame sent over the voice channel. */
+  readonly audioFrameMs: number
+  /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
+  readonly defaultAgentName: string
+  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
+  readonly liveTextMaxChars: number
+}
+
+/** Supported mono PCM-16 input sample rates in Hz for real-time streaming recognition. */
+export type SpeechSampleRate = 16000 | 24000 | 48000
+```
+<!-- END GENERATED config-catalog:@moonweaveai/orsus-client-ui-screen-bar -->
+
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-client-ui-settings-account -->
 <a id="moonweaveaiorsus-client-ui-settings-account"></a>
 
@@ -1684,7 +1727,7 @@ export interface FieldWeightsConfig {
 ## `@moonweaveai/orsus-experimental-channels`
 
 - `inject`: `storageDomain` · `duties` · `approval` · `credentials`
-- `source`: [`packages/experimental/channels/src/config.ts:126`](../packages/experimental/channels/src/config.ts)
+- `source`: [`packages/experimental/channels/src/config.ts:140`](../packages/experimental/channels/src/config.ts)
 
 ```ts config-catalog
 /** Deployment configuration of `@moonweaveai/orsus-experimental-channels`. */
@@ -1703,6 +1746,10 @@ export interface AdaptersConfig {
   telegram?: TelegramConfig | undefined
   /** The WeCom WeChat adapter. */
   wecomWechat?: WecomWechatConfig | undefined
+  /** The WeChat Official Account adapter. */
+  wechatOfficialAccount?: WechatOfficialAccountConfig | undefined
+  /** The WeChat Customer Service adapter. */
+  wechatCustomerService?: WechatCustomerServiceConfig | undefined
   /** The QQ bot adapter. */
   qq?: QqConfig | undefined
   /** The Slack adapter. */
@@ -1777,6 +1824,66 @@ export interface WecomWechatConfig {
   requestTimeoutMs?: number | undefined
   /** Largest accepted difference in seconds between the callback timestamp and the clock. Absent means 300. */
   replayWindowSeconds?: number | undefined
+}
+
+/** Settings of the WeChat Official Account (公众号) callback and custom-message adapter. */
+export interface WechatOfficialAccountConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the callback route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the Official Account AppID. Required when enabled. */
+  appIdCredential?: string | undefined
+  /** Credential reference holding the Official Account AppSecret. Required when enabled. */
+  appSecretCredential?: string | undefined
+  /** Credential reference holding the callback Token. Required when enabled. */
+  tokenCredential?: string | undefined
+  /** Credential reference holding the callback EncodingAESKey. Required when `requireEncrypted` is `true` (default). */
+  encodingAesKeyCredential?: string | undefined
+  /** Require AES-256-CBC encrypted POST callbacks (`encrypt_type=aes`). Absent means `true`. */
+  requireEncrypted?: boolean | undefined
+  /** Allowlisted Official Account user OpenIDs. Absent means nobody is admitted. */
+  principals?: PrincipalConfig[] | undefined
+  /** Official Account API base URL: `https`, or `http` on a loopback host. Absent means `https://api.weixin.qq.com`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted callback body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before an API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the callback timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+}
+
+/** Settings of the WeChat Customer Service (微信客服, via WeCom Kf APIs) adapter. */
+export interface WechatCustomerServiceConfig {
+  /** Whether the adapter starts. Absent means `false`. */
+  enabled?: boolean | undefined
+  /** Exact absolute path of the callback route on the web server. Required when enabled. */
+  path?: string | undefined
+  /** Credential reference holding the corp id. Required when enabled. */
+  corpIdCredential?: string | undefined
+  /** Credential reference holding the WeChat Customer Service app secret. Required when enabled. */
+  secretCredential?: string | undefined
+  /** Credential reference holding the callback Token. Required when enabled. */
+  tokenCredential?: string | undefined
+  /** Credential reference holding the callback EncodingAESKey. Required when enabled. */
+  encodingAesKeyCredential?: string | undefined
+  /** Optional single `open_kfid` accepted by this adapter instance. */
+  openKfid?: string | undefined
+  /** Allowlisted external customer user ids (`external_userid`). Absent means nobody is admitted. */
+  principals?: PrincipalConfig[] | undefined
+  /** WeCom Kf API base URL: `https`, or `http` on a loopback host. Absent means `https://qyapi.weixin.qq.com`. */
+  apiBaseUrl?: string | undefined
+  /** Largest accepted callback body in bytes. Absent means 262144. */
+  maxBodyBytes?: number | undefined
+  /** Milliseconds before a Kf API request is aborted. Absent means 15000. */
+  requestTimeoutMs?: number | undefined
+  /** Largest accepted difference in seconds between the callback timestamp and the clock. Absent means 300. */
+  replayWindowSeconds?: number | undefined
+  /** Messages requested per `sync_msg` call (1 to 1000). Absent means 100. */
+  syncPageLimit?: number | undefined
+  /** Maximum `sync_msg` pages pulled per callback trigger (1 to 100). Absent means 20. */
+  maxSyncPages?: number | undefined
 }
 
 /** Settings of the QQ bot adapter (QQ Bot open platform webhook). */
@@ -2107,47 +2214,6 @@ export interface KnowledgeConfig {
 }
 ```
 <!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-knowledge -->
-
-<!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-screen-bar -->
-<a id="moonweaveaiorsus-experimental-client-ui-screen-bar"></a>
-
-## `@moonweaveai/orsus-experimental-client-ui-screen-bar`
-
-- `refs`: `SpeechSampleRate` (`@moonweaveai/orsus-experimental-speech-to-text/types`)
-- `source`: [`packages/experimental/client-ui-screen-bar/src/config.ts:12`](../packages/experimental/client-ui-screen-bar/src/config.ts)
-
-```ts config-catalog
-/** Validated configuration object accepted by Cordis loader entries for this package. */
-export interface ScreenBarPluginConfig {
-  /** Milliseconds an unchanged partial transcript must remain stable before speculative task start. */
-  readonly speculativeStableMs: number
-  /** Minimum character count required before speculative task start triggers. */
-  readonly speculativeMinChars: number
-  /** Maximum RMS audio energy level allowed during the stable partial window before speculative start. */
-  readonly speculativeEnergyCeiling: number
-  /** Target refresh rate in frames per second for the live voice waveform indicator. */
-  readonly waveformFps: number
-  /** Countdown duration in milliseconds before a human-takeover pause automatically resumes. */
-  readonly pauseResumeMs: number
-  /** Window in milliseconds for detecting a double-Escape stop or draft-clear chord. */
-  readonly stopChordMs: number
-  /** Hold threshold in milliseconds distinguishing push-to-talk from toggle on the dictation shortcut. */
-  readonly pushToTalkHoldMs: number
-  /** Duration in milliseconds that a mid-run voice steering echo remains visible in the bar. */
-  readonly heardEchoMs: number
-  /** Polling interval in milliseconds for refreshing OS permission statuses while the first-use sheet is visible. */
-  readonly permissionsPollMs: number
-  /** PCM input sample rate in Hertz encoded into `OAF1` voice frames. */
-  readonly audioSampleRate: SpeechSampleRate
-  /** Duration in milliseconds of each PCM frame sent over the voice channel. */
-  readonly audioFrameMs: number
-  /** Fallback agent display name shown in the floating bar when no active agent name is bound. */
-  readonly defaultAgentName: string
-  /** Most characters of each live task or thought text sent to the bar and the Orsus window. */
-  readonly liveTextMaxChars: number
-}
-```
-<!-- END GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-screen-bar -->
 
 <!-- BEGIN GENERATED config-catalog:@moonweaveai/orsus-experimental-client-ui-space-views -->
 <a id="moonweaveaiorsus-experimental-client-ui-space-views"></a>
@@ -3684,7 +3750,7 @@ export interface Config {
 ## `@moonweaveai/orsus-experimental-memory-pipeline`
 
 - `refs`: [`EmbeddedAngularSearchConfig`](../packages/experimental/memory-embedded/src/index.ts) · [`EngineLlmRoleOverrides`](../packages/experimental/memory/src/index.ts) · [`PgDenseSearchConfig`](../packages/experimental/memory-pg/src/index.ts)
-- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:281`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
+- `source`: [`packages/experimental/memory-pipeline/src/cordis-bridge.ts:282`](../packages/experimental/memory-pipeline/src/cordis-bridge.ts)
 
 ```ts config-catalog
 /** Serializable Cordis configuration fields validated by {@link Config}. */
