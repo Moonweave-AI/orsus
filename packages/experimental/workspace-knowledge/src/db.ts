@@ -449,6 +449,56 @@ export function captureProjectedLinksForPages(
   return captured
 }
 
+/**
+ * Persist projected `rowPageId` bindings captured by {@link captureProjectedLinksForPages} into `doc_db` before
+ * mutating the Space ledger so synchronous `space/changed` and `domain.watch` observers never observe a transient
+ * title transfer, detached row, or phantom visible row.
+ * @param ports - Host services.
+ * @param spaceId - Space containing the databases and target pages.
+ * @param preResolvedLinks - Map from database doc id to row index and resolved child page id.
+ * @returns rollback function that restores prior `doc_db` records when the following Space mutation throws.
+ */
+export async function persistProjectedLinksForPages(
+  ports: KnowledgePorts,
+  spaceId: string,
+  preResolvedLinks: ReadonlyMap<string, ReadonlyMap<number, string>>,
+): Promise<() => Promise<void>> {
+  if (preResolvedLinks.size === 0) return async () => {}
+  const priorRecords = new Map<string, DocDbRow>()
+  const updates: DbUpdate[] = []
+  for (const [dbPageId, linksByIndex] of preResolvedLinks) {
+    if (linksByIndex.size === 0) continue
+    const stored = ports.domain.table('doc_db').get(dbPageId)
+    if (stored === undefined || stored.spaceId !== spaceId || !isLiveDbDoc(ports, spaceId, dbPageId)) continue
+    const dbPage = ports.space.getPage(dbPageId)
+    if (dbPage === undefined) continue
+    let changedCount = 0
+    const nextRows = stored.rows.map((row, idx) => {
+      if (row.rowPageId !== undefined) return row
+      const linkedId = linksByIndex.get(idx)
+      if (linkedId === undefined) return row
+      changedCount += 1
+      return { ...row, rowPageId: linkedId }
+    })
+    if (changedCount === 0) continue
+    priorRecords.set(dbPageId, structuredClone(stored))
+    const rev = nextDbRev(ports, dbPage, nextRows)
+    updates.push({
+      record: { ...stored, rows: nextRows, rev },
+      patch: dbPatch(dbPageId, rev),
+    })
+  }
+  if (updates.length === 0) return async () => {}
+  await commitDbUpdates(ports, updates)
+  return async () => {
+    await ports.domain.transaction((tx) => {
+      for (const [dbPageId, prior] of priorRecords) {
+        tx.table('doc_db').put(dbPageId, prior)
+      }
+    })
+  }
+}
+
 function takeMatchingChild(children: Page[], title: string): Page | undefined {
   if (children.length === 0) return undefined
   const trimmed = title.trim()

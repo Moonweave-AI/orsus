@@ -19,8 +19,8 @@ import { canRead, guard, requireAction, spaceActorId, type KnowledgePorts } from
 import type { DeletedPageSnapshot } from '@moonweaveai/orsus-space'
 import {
   appendLinkedDbRow, assertRowPageAssignable, assertUniqueRowIds, buildDbSchemaFields, captureProjectedLinksForPages,
-  docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages, readDocDbJson, syncDatabaseRowsForPages,
-  withInFlightDbChildGuard,
+  docSpaceLockKey, initializeDocDb, isLiveDbDoc, linkedRowPages, persistProjectedLinksForPages, readDocDbJson,
+  syncDatabaseRowsForPages, withInFlightDbChildGuard,
 } from './db.ts'
 import { DOC_STATUSES, type DocDbRow, type DocMetaRow, type DocTrashRow } from './schema.ts'
 
@@ -863,7 +863,18 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.renamed', params: { from: before.title, to: input.title } },
           async apply() {
             const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
-            await guard(() => ports.space.updatePage(input.id, { title: input.title }))
+            // Persist captured legacy v1 bindings before updatePage emits space/changed or domain.watch callbacks.
+            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+            try {
+              await guard(() => ports.space.updatePage(input.id, { title: input.title }))
+            } catch (error) {
+              try {
+                await rollbackProjected()
+              } catch (_rollbackError) {
+                // Best-effort rollback restores prior doc_db rows when updatePage fails.
+              }
+              throw error
+            }
             const dbPatches = await syncDatabaseRowsForPages(
               ports, actor.spaceId, [input.id], { kind: 'patch', title: input.title }, undefined, undefined, preResolvedLinks,
             )
@@ -909,7 +920,18 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
           text: { key: 'doc.icon-changed', params: { title: before.title } },
           async apply() {
             const preResolvedLinks = captureProjectedLinksForPages(ports, actor.spaceId, [input.id])
-            await guard(() => ports.space.updatePage(input.id, { icon: input.icon }))
+            // Persist captured legacy v1 bindings before updatePage emits space/changed or domain.watch callbacks.
+            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+            try {
+              await guard(() => ports.space.updatePage(input.id, { icon: input.icon }))
+            } catch (error) {
+              try {
+                await rollbackProjected()
+              } catch (_rollbackError) {
+                // Best-effort rollback restores prior doc_db rows when updatePage fails.
+              }
+              throw error
+            }
             const dbPatches = await syncDatabaseRowsForPages(
               ports, actor.spaceId, [input.id], { kind: 'patch', icon: input.icon }, undefined, undefined, preResolvedLinks,
             )
@@ -963,7 +985,18 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
               const existingTrash = ports.domain.table('doc_trash').get(id)
               priorTrash.set(id, existingTrash === undefined ? undefined : structuredClone(existingTrash))
             }
-            await guard(() => ports.space.trashPages(ids))
+            // Persist captured legacy v1 bindings before trashPages emits space/changed or domain.watch callbacks.
+            const rollbackProjected = await persistProjectedLinksForPages(ports, actor.spaceId, preResolvedLinks)
+            try {
+              await guard(() => ports.space.trashPages(ids))
+            } catch (error) {
+              try {
+                await rollbackProjected()
+              } catch (_rollbackError) {
+                // Best-effort rollback restores prior doc_db rows when trashPages fails.
+              }
+              throw error
+            }
             let trashWritten = false
             try {
               await ports.domain.transaction((tx) => {
@@ -1000,6 +1033,11 @@ export function registerDocs(workspace: WorkspaceDomainService, ports: Knowledge
                 } catch (_rollbackError) {
                   // Best-effort rollback restores exact prior page state and updatedAt.
                 }
+              }
+              try {
+                await rollbackProjected()
+              } catch (_rollbackError) {
+                // Best-effort rollback restores prior doc_db rows after a failed subtree delete.
               }
               throw error
             }
