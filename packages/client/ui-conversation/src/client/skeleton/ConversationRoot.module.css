@@ -68,8 +68,10 @@
      containment cannot collapse it. */
   container-type: inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0;
+  row-gap: 4px;
   min-height: 30px;
   /* Clears the frame's window-chrome band (traffic lights + shell.leading
      controls, ui-layout AppFrame) when it is published; the header already
@@ -346,15 +348,10 @@ button.sessionState {
 }
 
 @container (width < 580px) {
-  .titleRow {
-    flex-wrap: wrap;
-    row-gap: 4px;
-    padding-block: 4px;
-  }
-
   .titleCluster {
     flex: 1 1 100%;
     min-width: 0;
+    padding-block-start: 4px;
   }
 
   .titleDeck {
