@@ -41,48 +41,6 @@ export const U0_LEGACY_ALLOWLIST: readonly U0AllowlistEntry[] = [
     reason: 'duplicate Tabs alongside src/ds/Tabs.tsx; collapse after kit callers migrate',
   },
   {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css',
-    deleteInTask: 'Z01',
-    reason: 'coupled to scrollbar.css geometry var (--dsh-scrollbar-width) asserted by scrollbar-styles.client.spec.ts:335; retire together with b5 scrollbar.css',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-input-trigger/src/client/MenuView.module.css',
-    deleteInTask: 'Z01',
-    reason: 'coupled to scrollbar.css geometry vars (--dsh-scrollbar-thumb-border, --dsh-scrollbar-track-margin) asserted by scrollbar-styles.client.spec.ts:308-331; retire together with b5 scrollbar.css',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-theme/src/styles/base.css',
-    deleteInTask: 'Z01',
-    reason: 'compatibility alias stylesheet kept until Wave-4 slices retire remaining cross-package legacy CSS prefixes',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-theme/src/styles/design-platform.css',
-    deleteInTask: 'Z01',
-    reason: 'compatibility alias stylesheet kept until Wave-4 slices retire remaining cross-package legacy CSS prefixes',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-theme/src/styles/gradient-shadow-text.css',
-    deleteInTask: 'Z01',
-    reason: 'compatibility alias stylesheet kept until Wave-4 slices retire remaining cross-package legacy CSS prefixes',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-theme/src/styles/scrollbar.css',
-    deleteInTask: 'Z01',
-    reason: 'compatibility alias stylesheet kept until Wave-4 slices retire remaining cross-package legacy CSS prefixes',
-  },
-  {
-    rule: 'U0-G04',
-    key: 'css-legacy-prefix:packages/client/ui-theme/src/styles/tokens.css',
-    deleteInTask: 'Z01',
-    reason: 'compatibility alias stylesheet kept until Wave-4 slices retire remaining cross-package legacy CSS prefixes',
-  },
-  {
     rule: 'U0-G06',
     key: 'duplicate-writer:packages/experimental/workspace-work/src/automations.ts',
     deleteInTask: 'Z01',

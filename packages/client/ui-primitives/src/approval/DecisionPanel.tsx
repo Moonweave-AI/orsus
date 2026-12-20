@@ -87,7 +87,7 @@ export function DecisionPanel({ icon, kindLabel, risk, riskLabel, riskNote, fail
             <button key={o.id} type="button" className={css.dpOpt} data-rec={!!o.recommended} onClick={() =>{  onChoose(o) }}>
               <span className={css.n}>{k + 1}</span>
               <span className={cx(css.col, css.grow)} style={{ gap: 1 }}><span className={cx(css.tUi, css.c1)}>{o.label}</span>{o.desc && <span className={cx(css.tCaption, css.c3)}>{o.desc}</span>}</span>
-              {o.recommended && <span className={css.tCaption} style={{ color: 'var(--dsx-accent-text)' }}>{t('suggested')}</span>}
+              {o.recommended && <span className={css.tCaption} style={{ color: 'var(--dsw-accent-text)' }}>{t('suggested')}</span>}
               {o.recommended && <span className={css.kbd}>⌘↵</span>}{o.decline && <span className={css.kbd}>{t('kbdDeny')}</span>}
             </button>
           ))}

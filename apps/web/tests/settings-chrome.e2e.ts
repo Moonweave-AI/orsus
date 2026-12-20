@@ -604,9 +604,9 @@ describe('web e2e: settings modal and General preferences', () => {
       }
       return {
         text: getComputedStyle(document.body).fontFamily,
-        code: probe('var(--ds-font-family-code)'),
-        textStack: probe('var(--dsh-font-family-text-default)'),
-        codeStack: probe('var(--dsh-font-family-code-default)'),
+        code: probe('var(--dsw-font-family-code)'),
+        textStack: probe('var(--dsw-font-family-text-default)'),
+        codeStack: probe('var(--dsw-font-family-code-default)'),
       }
     })
     const patchFile = join(scaffold.harnessHome, 'profiles', 'scaffold', 'cordis.patch.yml')

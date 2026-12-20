@@ -138,7 +138,7 @@ export function ConversationWidthControls({ container, phase }: ConversationWidt
   const publishWidths = useCallback((container: HTMLDivElement): void => {
     const target = container.parentElement ?? container
     const column = container.offsetWidth
-    target.style.setProperty('--dsh-conversation-column-width', `${column}px`)
+    target.style.setProperty('--dsw-conversation-column-width', `${column}px`)
     const preference = readWidthPreference()
     target.style.setProperty('--dsw-chat-default-width', `${resolveContentWidth(column, null)}px`)
     if (preference === null) target.style.removeProperty('--dsw-chat-user-width')

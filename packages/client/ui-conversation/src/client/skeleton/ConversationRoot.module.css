@@ -593,7 +593,7 @@ button.sessionState {
   position: absolute;
   visibility: hidden;
   pointer-events: none;
-  right: var(--dsh-scrollbar-width);
+  right: var(--dsw-scrollbar-width);
   bottom: 0;
   left: 0;
 }

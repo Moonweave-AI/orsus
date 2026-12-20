@@ -18,7 +18,7 @@ const tasks = [
   task({ id: id('CAN-3'), title: 'Old chore', status: 'done', prio: 4, due: null }),
   task({ id: id('CAN-4'), title: 'Dropped idea', status: 'canceled', prio: 0, due: TODAY - 4, recurring: true, by: 'atlas' }),
 ]
-const labels = [{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsx-cat-rose)' }]
+const labels = [{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsw-cat-rose)' }]
 const views = [{ id: id('v1'), rev: 1, name: 'Mine', owner: 'chika', layout: 'board' as const, group: 'status', filters: { assignee: ['chika'] }, q: '' }]
 
 function mount(kinds: Parameters<typeof containerProps>[0] = {}) {

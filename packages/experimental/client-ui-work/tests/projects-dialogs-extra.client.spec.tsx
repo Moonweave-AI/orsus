@@ -25,7 +25,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
       task({ id: id('CAN-1'), title: 'Existing', labels: ['bug'], assignee: 'atlas', subs: [{ title: 's1', done: false }] }),
       task({ id: id('CAN-2'), title: 'Blocked', blockedBy: ['CAN-1'], status: 'done', labels: ['unknown-lbl'], due: null }),
     ]),
-    label: ready([{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsx-cat-rose)' }, { id: id('ui'), rev: 1, name: 'UI', color: 'var(--dsx-cat-sky)' }]),
+    label: ready([{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsw-cat-rose)' }, { id: id('ui'), rev: 1, name: 'UI', color: 'var(--dsw-cat-sky)' }]),
     milestone: ready([milestone({ id: id('m1'), at: TODAY + 5 }), milestone({ id: id('m2'), title: 'Early', at: TODAY + 1 })]),
     view: ready([
       { id: id('v1'), rev: 1, name: 'Mine', owner: 'alice', filters: { label: ['bug'] } },

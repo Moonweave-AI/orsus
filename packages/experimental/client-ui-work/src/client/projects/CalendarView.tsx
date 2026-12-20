@@ -19,7 +19,7 @@ export type CalMode = 'month' | 'week' | 'day'
 
 /** First and last hour of the time grid and the height of one hour in px. */
 const H0 = 8, H1 = 20, HH = 52
-const KIND_COLOR = { run: 'var(--dsx-info)', focus: 'var(--dsx-accent-text)', meeting: 'var(--dsx-cat-teal, #00bebf)' } as const
+const KIND_COLOR = { run: 'var(--dsw-info-fg)', focus: 'var(--dsw-accent-text)', meeting: 'var(--dsw-cat-teal, #00bebf)' } as const
 const DAY_MS = 86_400_000
 
 /**
@@ -133,7 +133,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
   const dueOn = (off: number): Task[] => (dueLayer ? tasks.filter(x => x.due === off && x.status !== 'canceled') : [])
   const blocksOn = (off: number): Block[] => blocks.filter(b => occurs(b, off) && (blockFilter === undefined || blockFilter(b)))
   const msOn = (off: number): Milestone[] => (!milestones ? [] : allMs.filter(m => m.at === off && (projectFilter === undefined || projectFilter(m.project))))
-  const hue = (task: Task): string => work.projects.find(p => p.id === task.project)?.hue ?? 'var(--dsx-accent-text)'
+  const hue = (task: Task): string => work.projects.find(p => p.id === task.project)?.hue ?? 'var(--dsw-accent-text)'
 
   const addBlock = (day: number, from: number, task: Task): void => {
     const agent = personOf(task.assignee)
@@ -213,7 +213,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
     </div>
   )
   const msButton = (m: Milestone, stop: boolean): ReactNode => (
-    <button key={m.id} type="button" className={cx(css['ev'], css['trunc'], css['pj-msev'])} style={{ '--ev': 'var(--dsx-accent-text)' } as CSSProperties} onClick={(e) => { if (stop) e.stopPropagation(); onMilestone?.(m) }}><span className={css['pj-diamond']} />{l(m.title)}</button>
+    <button key={m.id} type="button" className={cx(css['ev'], css['trunc'], css['pj-msev'])} style={{ '--ev': 'var(--dsw-accent-text)' } as CSSProperties} onClick={(e) => { if (stop) e.stopPropagation(); onMilestone?.(m) }}><span className={css['pj-diamond']} />{l(m.title)}</button>
   )
 
   if (mode === 'month') {
@@ -255,7 +255,7 @@ export function CalendarView({ tasks, ops, peekId, mode, setMode, blockFilter, p
                     <span className={css['cal-add']}><IconButton icon={G.plus} size="xs" label={t('cal.addOnThisDay')} onClick={() => { setCur(off); setMode('day') }} /></span>
                     {items.slice(0, 3).map(it => <span key={it.key} style={{ display: 'contents' }}>{it.node}</span>)}
                     {items.length > 3 && <button type="button" className={css['ev-more']} style={{ textAlign: 'left' }} onClick={(e) => { e.stopPropagation(); setCur(off); setMode('day') }}>{t('cal.more', { p1: items.length - 3 })}</button>}
-                    {dropDay === off && <span className={css['t-caption']} style={{ color: 'var(--dsx-accent-text)', padding: '0 6px' }}>{t('cal.dropHere')}</span>}
+                    {dropDay === off && <span className={css['t-caption']} style={{ color: 'var(--dsw-accent-text)', padding: '0 6px' }}>{t('cal.dropHere')}</span>}
                   </div>
                 )
               })}

@@ -169,9 +169,9 @@ export function appearancePresentation(prefs: AppearancePrefs, systemReducesMoti
     tokens['--dsw-font-scale'] = String(Number((prefs.typography.baseSize / DEFAULT_APPEARANCE.typography.baseSize).toFixed(4)))
   }
   const stack = UI_FONT_STACKS[prefs.typography.uiFont]
-  if (stack !== '') tokens['--dsh-font-family-text'] = stack
+  if (stack !== '') tokens['--dsw-font-family-text'] = stack
   const code = prefs.typography.codeFont.trim()
-  if (code !== '') tokens['--dsh-font-family-code'] = code
+  if (code !== '') tokens['--dsw-font-family-code'] = code
   if (prefs.typography.lineSpacing === 'compact') {
     for (const [size, px] of LEADINGS) tokens[`--dsw-leading-${size}`] = `${px - 2}px`
   }

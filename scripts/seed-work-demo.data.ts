@@ -47,8 +47,8 @@ export interface DemoBlock {
 
 /** Projects of the demo. */
 export const DEMO_PROJECTS: readonly DemoProject[] = [
-  { id: 'launch', name: 'v2.0 launch', lead: 'chika', members: ['chika', 'yuki', 'sam', 'atlas'], health: 'risk', due: 18, hue: 'var(--dsx-accent-text)', goal: 'Ship v2.0 by Dec 20', kr: 'KR 2 · 90% beta pass rate' },
-  { id: 'onboard', name: 'Customer onboarding', lead: 'yuki', members: ['yuki', 'scout'], health: 'on', due: 13, hue: 'var(--dsx-info)', goal: 'Cut onboarding to 3 days', kr: 'KR 1 · 70% week-one activation' },
+  { id: 'launch', name: 'v2.0 launch', lead: 'chika', members: ['chika', 'yuki', 'sam', 'atlas'], health: 'risk', due: 18, hue: 'var(--dsw-accent-text)', goal: 'Ship v2.0 by Dec 20', kr: 'KR 2 · 90% beta pass rate' },
+  { id: 'onboard', name: 'Customer onboarding', lead: 'yuki', members: ['yuki', 'scout'], health: 'on', due: 13, hue: 'var(--dsw-info-fg)', goal: 'Cut onboarding to 3 days', kr: 'KR 1 · 70% week-one activation' },
   { id: 'finance', name: 'Finance automation', lead: 'ledger', members: ['chika', 'ledger'], health: 'on', due: 9, hue: 'var(--dsw-success-fg)', goal: 'Close the books in 2 days', kr: 'KR 3 · reconciliation gap under 0.5%' },
   { id: 'kb', name: 'Knowledge base', lead: 'sam', members: ['sam', 'scout'], health: 'off', due: 30, hue: 'var(--dsw-warn-fg)', goal: 'Reach 90% docs coverage', kr: 'KR 1 · every key flow has a runbook' },
 ]
@@ -115,11 +115,11 @@ export const DEMO_BLOCKS: readonly DemoBlock[] = [
 
 /** Labels of the demo: id, name, and color token. */
 export const DEMO_LABELS: readonly { id: string; name: string; color: string }[] = [
-  { id: 'bug', name: 'Bug', color: 'var(--dsx-cat-rose)' },
-  { id: 'feature', name: 'Feature', color: 'var(--dsx-cat-violet)' },
-  { id: 'docs', name: 'Docs', color: 'var(--dsx-cat-sky)' },
-  { id: 'ops', name: 'Ops', color: 'var(--dsx-cat-amber)' },
-  { id: 'design', name: 'Design', color: 'var(--dsx-success-dot)' },
+  { id: 'bug', name: 'Bug', color: 'var(--dsw-cat-rose)' },
+  { id: 'feature', name: 'Feature', color: 'var(--dsw-cat-violet)' },
+  { id: 'docs', name: 'Docs', color: 'var(--dsw-cat-sky)' },
+  { id: 'ops', name: 'Ops', color: 'var(--dsw-cat-amber)' },
+  { id: 'design', name: 'Design', color: 'var(--dsw-success-dot)' },
 ]
 
 /** Labels per task id. */

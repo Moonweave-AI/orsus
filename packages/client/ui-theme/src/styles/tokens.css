@@ -1,6 +1,6 @@
 /* Canonical design tokens: one `--dsw-` family for neutrals, roles, spacing,
  * type, radius, borders, floating-layer shadows, control heights, and motion.
- * New code reads only these names. The `--dsx-*`, `--ds-*`, `--dsw-alias-*`,
+ * New code reads only these names. The `--dsw-alias-*`,
  * `--dsw-static-*`, and legacy `--dsw-radius-*` names in base.css and
  * design-platform.css are LEGACY ALIASES of these tokens, kept so existing
  * consumers keep rendering until they migrate.
@@ -264,7 +264,7 @@ body,
   --dsw-info-dot: #5886be;
 
   /* Code font: the user-selected monospace stack. */
-  --dsw-font-family-code: var(--ds-font-family-code);
+  --dsw-font-family-code: var(--dsw-font-family-code-default);
   --dsw-font-mono: var(--dsw-font-family-code);
   --dsw-font-family-mono: var(--dsw-font-family-code);
 

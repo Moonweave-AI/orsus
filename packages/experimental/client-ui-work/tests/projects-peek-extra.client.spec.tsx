@@ -28,7 +28,7 @@ function makeModel(extraKinds: Record<string, { items: readonly unknown[]; statu
       task({ id: id('CAN-2'), title: 'Task Two', status: 'done', assignee: null, labels: [], start: TODAY, due: TODAY + 1, blockedBy: ['CAN-1'] }),
       task({ id: id('CAN-3'), title: 'Undated', status: 'todo', assignee: 'alice', start: null, due: null, blockedBy: ['CAN-2'] }),
     ]),
-    label: ready([{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsx-cat-rose)' }]),
+    label: ready([{ id: id('bug'), rev: 1, name: 'Bug', color: 'var(--dsw-cat-rose)' }]),
     milestone: ready([milestone({ id: id('m1'), at: TODAY + 3 }), milestone({ id: id('m2'), title: 'Later', at: TODAY + 8 })]),
     person: ready([
       { id: 'alice', kind: 'human', name: 'Alice', status: 'active', self: true },

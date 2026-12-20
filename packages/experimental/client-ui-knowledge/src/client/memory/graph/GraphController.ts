@@ -280,11 +280,11 @@ export class GraphController {
     const edgeHistoricalStroke = this.mixRgb(bgRgb, textRgb, isDarkSurface ? 0.52 : 0.46)
     const edgeActiveStroke = isDarkSurface ? accentText : accent
 
-    const info = get('--dsx-info', isDarkSurface ? '#7ba7cc' : '#4a7ea6')
-    const success = get('--dsx-success', isDarkSurface ? '#73a895' : '#46826d')
-    const warn = get('--dsx-warn', isDarkSurface ? '#c2a06f' : '#967442')
-    const agent = get('--dsx-agent', isDarkSurface ? '#a691cf' : '#6f599c')
-    const danger = get('--dsx-danger', isDarkSurface ? '#c4838a' : '#9c5860')
+    const info = get('--dsw-info-fg', isDarkSurface ? '#7ba7cc' : '#4a7ea6')
+    const success = get('--dsw-success-fg', isDarkSurface ? '#73a895' : '#46826d')
+    const warn = get('--dsw-warn-fg', isDarkSurface ? '#c2a06f' : '#967442')
+    const agent = get('--dsw-agent-fg', isDarkSurface ? '#a691cf' : '#6f599c')
+    const danger = get('--dsw-danger-fg', isDarkSurface ? '#c4838a' : '#9c5860')
 
     return {
       node: {

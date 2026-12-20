@@ -764,7 +764,7 @@ describe('ConversationRoot resident composer', () => {
     // jsdom offsetWidth is 0 until faked.
     Object.defineProperty(content, 'offsetWidth', { value: 1200, configurable: true })
     act(() => { fireResize(content) })
-    expect(root.style.getPropertyValue('--dsh-conversation-column-width')).toBe('1200px')
+    expect(root.style.getPropertyValue('--dsw-conversation-column-width')).toBe('1200px')
     expect(root.style.getPropertyValue('--dsw-chat-default-width')).toBe('688px')
     expect(root.style.getPropertyValue('--dsw-chat-user-width')).toBe('')
   })

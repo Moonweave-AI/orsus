@@ -136,7 +136,7 @@ describe('scales', () => {
     expect([...root].filter(([name]) => name.startsWith('--dsw-font-size-')).map(([name]) => name.slice(16)))
       .toEqual(['12', '13', '14', '15', '16', '20', '24', '28', '32'])
     expect(['regular', 'medium', 'semibold'].map(name => root.get(`--dsw-font-weight-${name}`))).toEqual(['400', '500', '600'])
-    const roles = [...declared(baseCss, 'body')].filter(([name]) => name.startsWith('--dsw-type-') || name.startsWith('--dsx-type-'))
+    const roles = [...declared(baseCss, 'body')].filter(([name]) => name.startsWith('--dsw-type-') )
     for (const [name, value] of roles) {
       for (const weight of value.match(/\b[1-9]\d{2}\b/g) ?? []) expect(['400', '500', '600'], `${name} ${weight}`).toContain(weight)
     }
@@ -178,21 +178,21 @@ describe('scales', () => {
   })
 })
 
-describe('legacy aliases', () => {
+describe('canonical aliases', () => {
   const root = declared(baseCss, ':root')
-  const legacy = [...root].filter(([name]) =>
-    /^--(?:dsx-(?:radius|ease|dur|h)-|ds-(?:ease|transition-duration)|dsw-radius-(?:xs|sm|md|lg|xl|panel|2xl))/.test(name)
-    && name !== '--dsx-exit-factor')
+  const legacy = [...root].filter(([name]) => /^--(?:dsh|ds|dsx)-/.test(name))
+  const radiusAliases = [...root].filter(([name]) => /^--dsw-radius-(?:xs|sm|md|lg|xl|panel|2xl)$/.test(name))
 
-  it('only forward to canonical tokens', () => {
-    expect(legacy.length).toBeGreaterThan(15)
-    for (const [name, value] of legacy) expect(value, name).toMatch(/^var\(--(?:dsw)-[\w-]+\)$/)
+  it('retires all legacy-prefixed aliases and forwards named radii to canonical steps', () => {
+    expect(legacy).toEqual([])
+    expect(radiusAliases.length).toBe(7)
+    for (const [name, value] of radiusAliases) expect(value, name).toMatch(/^var\(--dsw-radius-\d+\)$/)
   })
 
-  it('keeps every legacy name that consumers use declared', () => {
-    const declaredNames = new Set([...root.keys(), ...declared(baseCss, 'body').keys(), ...declared(baseCss, ':root,\n[data-density-scope]').keys()])
-    for (const name of ['--dsw-radius-xs', '--dsx-radius-pill', '--dsx-dur-std', '--ds-transition-duration-fast', '--dsx-type-meta', '--dsx-type-ui']) {
-      expect(declaredNames.has(name) || baseCss.includes(`${name}:`), name).toBe(true)
+  it('keeps every canonical type role and radius alias declared', () => {
+    const declaredNames = new Set([...root.keys(), ...declared(baseCss, 'body').keys()])
+    for (const name of ['--dsw-radius-xs', '--dsw-radius-full', '--dsw-dur-move', '--dsw-dur-color', '--dsw-type-caption', '--dsw-type-label']) {
+      expect(declaredNames.has(name) || tokensCss.includes(`${name}:`) || baseCss.includes(`${name}:`), name).toBe(true)
     }
   })
 })
@@ -249,7 +249,7 @@ describe('status roles', () => {
         expect(tokens.get(`--dsw-${status}-bg`)).toMatch(/^rgb\(/)
         expect(tokens.get(`--dsw-${status}-border`)).toMatch(/^rgb\(/)
       }
-      expect(tokens.get('--dsw-font-family-code')).toBe('var(--ds-font-family-code)')
+      expect(tokens.get('--dsw-font-family-code')).toBe('var(--dsw-font-family-code-default)')
     }
   })
 })

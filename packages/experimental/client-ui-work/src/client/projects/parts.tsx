@@ -27,7 +27,7 @@ export function projectIcon(id: string): LucideIcon {
 export const STATUSES: Status[] = ['backlog', 'todo', 'progress', 'review', 'done', 'canceled']
 
 const STATUS_COLOR: Record<Status, string> = {
-  backlog: 'var(--dsw-text-3)', todo: 'var(--dsw-text-2)', progress: 'var(--dsx-accent-text)', review: 'var(--dsx-accent-text)', done: 'var(--dsw-success-fg)', canceled: 'var(--dsw-danger-fg)',
+  backlog: 'var(--dsw-text-3)', todo: 'var(--dsw-text-2)', progress: 'var(--dsw-accent-text)', review: 'var(--dsw-accent-text)', done: 'var(--dsw-success-fg)', canceled: 'var(--dsw-danger-fg)',
 }
 
 /**
@@ -53,7 +53,7 @@ export function StatusIcon({ status, size = 16 }: { status: Status; size?: numbe
  * @returns the glyph.
  */
 export function PrioIcon({ prio, size = 16 }: { prio: Prio; size?: number }) {
-  if (prio === 1) return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden><rect x="2" y="2" width="12" height="12" rx="3" fill="var(--dsx-warn-dot)" /><path d="M8 4.8v3.6" stroke="var(--dsw-bg-canvas)" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="10.9" r=".95" fill="var(--dsw-bg-canvas)" /></svg>
+  if (prio === 1) return <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden><rect x="2" y="2" width="12" height="12" rx="3" fill="var(--dsw-warn-dot)" /><path d="M8 4.8v3.6" stroke="var(--dsw-bg-canvas)" strokeWidth="1.6" strokeLinecap="round" /><circle cx="8" cy="10.9" r=".95" fill="var(--dsw-bg-canvas)" /></svg>
   const on = prio === 0 ? 0 : 5 - prio
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>

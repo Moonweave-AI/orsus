@@ -407,7 +407,7 @@ export class ThemeRuntime {
     this.fontSizes = Object.freeze({ ...this.fontSizes, text: normalized.typography.baseSize })
     this.fontFamilies = Object.freeze({
       ...this.fontFamilies,
-      text: normalizeFontFamily(presentation.tokens['--dsh-font-family-text'] ?? ''),
+      text: normalizeFontFamily(presentation.tokens['--dsw-font-family-text'] ?? ''),
       code: normalizeFontFamily(normalized.typography.codeFont),
     })
     if (typeof document !== 'undefined') {
@@ -524,7 +524,7 @@ export class ThemeRuntime {
    */
   private composeActive(active: ThemeDefinition): ThemeDefinition {
     const personal = { ...appearanceTokens(this.density), ...this.member?.tokens }
-    const fontVars = new Set(['--dsw-content-font-size', '--dsw-font-scale', '--dsh-font-family-text', '--dsh-font-family-code'])
+    const fontVars = new Set(['--dsw-content-font-size', '--dsw-font-scale', '--dsw-font-family-text', '--dsw-font-family-code'])
     for (const name of fontVars) Reflect.deleteProperty(personal, name)
     if (this.overrides.size === 0 && Object.keys(personal).length === 0) return active
     const tokens: ThemeTokens = { ...personal, ...active.tokens }

@@ -65,7 +65,7 @@ export function Illustration({ variant, size = 140, label, className }: {
       width={size}
       height={size}
       viewBox="0 0 160 160"
-      style={{ '--dsw-ill': `var(--dsx-cat-${h})`, '--dsw-ill-ink': `var(--dsx-cat-${h}-text)`, '--ds-ill-tint': `var(--dsx-cat-${h}-tint)` } as CSSProperties}
+      style={{ '--dsw-ill': `var(--dsw-cat-${h})`, '--dsw-ill-ink': `var(--dsw-cat-${h}-text)`, '--dsw-ill-tint': `var(--dsw-cat-${h}-tint)` } as CSSProperties}
       {...(label !== undefined ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       data-variant={variant}
     >
@@ -76,7 +76,7 @@ export function Illustration({ variant, size = 140, label, className }: {
         </radialGradient>
         <linearGradient id={`${id}-moon`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="var(--dsw-ill)" stopOpacity="0.9" />
-          <stop offset="1" stopColor="var(--dsx-cat-violet)" stopOpacity="0.9" />
+          <stop offset="1" stopColor="var(--dsw-cat-violet)" stopOpacity="0.9" />
         </linearGradient>
       </defs>
       <circle cx="80" cy="82" r="62" fill={`url(#${id}-disc)`} />
