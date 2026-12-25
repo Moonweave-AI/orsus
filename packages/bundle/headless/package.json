@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-headless",
   "description": "The orsus one-shot bundle: a direct core Agent/Session runner over orsus-base with no Host, HTTP, or browser layer",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

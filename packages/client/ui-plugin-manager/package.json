@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-plugin-manager",
   "description": "Host-side npm registry probe and the shared browser types that plugins use to add to the Customize page",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

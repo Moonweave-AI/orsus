@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-space-peer-auth",
   "description": "Space-authenticated Connection peers for resident profile RPCs",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

@@ -1,6 +1,6 @@
 - region "WeChat & QQ Messaging":
   - heading "WeChat & QQ Messaging" [level=1]
-  - text: Plugin Official Experimental 0.2.0-beta.3
+  - text: Plugin Official Experimental 0.2.0-beta.4
   - switch "Enabled" [checked]
   - text: Enabled
   - button "Uninstall"
@@ -164,4 +164,4 @@
       - button "Import text JSONL archive" [disabled]
       - paragraph: Pause capture first. Import updates matching message identities. Only Orsus version 1 text exports are supported; media and original-source completeness are not restored.
     - button "Save" [disabled]
-  - complementary "Details": Status Enabled Source Official Category Communication Version 0.2.0-beta.3 Used by No agent uses it yet
+  - complementary "Details": Status Enabled Source Official Category Communication Version 0.2.0-beta.4 Used by No agent uses it yet

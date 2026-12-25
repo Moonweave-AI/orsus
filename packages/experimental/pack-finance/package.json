@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-pack-finance",
   "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

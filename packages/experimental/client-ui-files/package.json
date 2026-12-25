@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-files",
   "description": "Web Files page: editor groups, tabs, folder views, quick open, search, drafts, and a sidebar file tree over the workspace file entities",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

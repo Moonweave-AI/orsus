@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-connectors",
   "description": "Mail and calendar connectors for resident agents: Gmail and Google Calendar, Microsoft Graph, and IMAP with CalDAV as duty sources and model tools",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

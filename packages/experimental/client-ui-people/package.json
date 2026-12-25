@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-people",
   "description": "Web People area: organization, Customize, and Settings pages over the workspace store",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

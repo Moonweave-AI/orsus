@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-llm-pi-ai",
   "description": "pi-ai-backed Orsus adapter for the Orsus LLM seam (design-verification twin of orsus-llm-orsus)",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

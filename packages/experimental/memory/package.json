@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-memory",
   "description": "Experimental resident memory Service Definition: ctx.memory, FactId, trust levels, and as-of recall",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

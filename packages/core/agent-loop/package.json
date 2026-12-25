@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-agent-loop",
   "description": "The concrete agent loop plugin for the Orsus",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

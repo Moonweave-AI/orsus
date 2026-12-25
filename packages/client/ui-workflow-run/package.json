@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-client-ui-workflow-run",
   "description": "Durable workflow-run Conversation Node and nested member disclosure for orsus web",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

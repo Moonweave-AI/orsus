@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-otel",
   "description": "Cordis service for independent ordinary-event, Session-log, span, and metric OTLP channels",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

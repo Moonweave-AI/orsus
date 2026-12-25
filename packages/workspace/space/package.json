@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-space",
   "description": "Product space ledger: pages, revisions, comments, and AI agents over the domain store, intersecting mounted project files without copying them.",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",

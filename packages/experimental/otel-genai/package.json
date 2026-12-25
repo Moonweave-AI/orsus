@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-otel-genai",
   "description": "OpenTelemetry GenAI spans and environment metrics over the shared OTLP channels, off by default",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-lsp-stdio",
   "description": "Generic stdio language-server provider for the Orsus LSP capability seam (ctx.lsp) — spawns configured servers, translates JSON-RPC, and serves transient-open goToDefinition/findReferences/goToImplementation/hover queries in the host filesystem namespace",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

@@ -2,7 +2,7 @@
   "name": "@moonweaveai/orsus-experimental-org-system-profile",
   "description": "Organization system bundle: residents, org, workforce, duty, objectives, automations, budget, agent bus, Space chat, and the Web pages that are mountable today",
   "icon": "./icon.svg",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

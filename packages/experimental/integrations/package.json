@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-integrations",
   "description": "Connected apps for members and agents: catalogue, accounts, rules, calls, receipts, and change events",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

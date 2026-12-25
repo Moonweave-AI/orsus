@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-memory-models",
   "description": "Experimental cross-platform model registry, real HTTP/local adapters (OpenAI, DeepSeek, Gemini, vLLM, llama.cpp), Release Tier 0/1 local model manager, structured output validator, metered run ledger, and live doctor for the Orsus Agent Memory System",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

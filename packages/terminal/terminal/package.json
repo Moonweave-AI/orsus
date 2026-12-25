@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-terminal",
   "description": "Persistent PTY session seam for the Orsus — owner-scoped ids, backend registry, interactive sends, reads, signals, and awaited cleanup",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

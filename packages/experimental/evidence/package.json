@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-evidence",
   "description": "Claim ledger with content-addressed claims and sources, reproducibility-tuple runs, PROV-O, RO-Crate, BibTeX, and CSL JSON exports, and the evidence_add, evidence_link, evidence_verify, and evidence_query tools",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

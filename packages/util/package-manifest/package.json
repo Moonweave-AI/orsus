@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-package-manifest",
   "description": "Shared type declarations for package.json.orsus configuration fields",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

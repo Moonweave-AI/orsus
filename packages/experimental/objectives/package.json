@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-objectives",
   "description": "Objective tree: objectives, participants, and key results whose values follow bound records",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

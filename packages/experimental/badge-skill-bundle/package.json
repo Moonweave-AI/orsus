@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-badge-skill-bundle",
   "description": "Let agents add a “powered by orsus” badge to documents, pull requests, and other outputs.",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"

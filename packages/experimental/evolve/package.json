@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-evolve",
   "description": "Evaluator-guided program evolution with environment-persisted MAP-Elites population store, deterministic perf/cgroup measurement, and evidence lineage claims",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

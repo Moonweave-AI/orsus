@@ -3,12 +3,12 @@
   "publisher": "@moonweaveai",
   "packs": [
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-ai-research@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-ai-research@0.2.0-beta.4",
       "name": "pack-ai-research",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-ai-research",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "AI research pack: PyTorch CPU/CUDA and optional JAX toolchain over /cache with TeX Live, latexmk, Tectonic, and Quarto; ablation grid planner for research-loop and evidence runs; experiment report and manuscript verifier integration; publish and foreign-repo PR safety classifier; four research skills; role/duty templates; and keyless evaluation suite",
       "digest": "sha256:1bc9032e69a23514bece281b44288bd7f0a3c1be97c135d2c99843337d014706",
       "image": {
@@ -68,12 +68,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-algorithms@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-algorithms@0.2.0-beta.4",
       "name": "pack-algorithms",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-algorithms",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Domain pack algorithms: C++23 and Rust counter-measured optimization, differential oracles and property tests for evolve and verify, complexity plot specs for render, SAT/SMT/MIP solver helpers, skills, templates, and evaluation suite",
       "digest": "sha256:147228fcc5259eaacf97444037c486c7a2ed761e14307f310030a8efa480b6af",
       "image": {
@@ -123,12 +123,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-build@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-build@0.2.0-beta.4",
       "name": "pack-build",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-build",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Build domain pack (construction, CAD, BIM): STEP/IFC-SPF parser and non-destructive editor, configurable building compliance checker, code-CAD dimension checker with evolve hook, professional-seal guard, skills, and keyless evaluation suite",
       "digest": "sha256:0ecb499e8ffc8d5018a1c63a91d5505e8396a31320d75ae32d6fbee14e82e012",
       "image": {
@@ -183,12 +183,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-design@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-design@0.2.0-beta.4",
       "name": "pack-design",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-design",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Design pack: Penpot MCP wiring, media/render/look atoms, W3C DTCG token and WCAG/APCA contrast tools, SVG asset checks, Agent Skills, role and duty templates, and a design rubric evaluation suite",
       "digest": "sha256:8bbed89e791494b49cca6115deae64efd725b082d2c8e45c984b0be7bf3c37bc",
       "image": {
@@ -244,12 +244,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-finance@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-finance@0.2.0-beta.4",
       "name": "pack-finance",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-finance",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Finance pack: quant Python stack over /cache, read-only point-in-time market-data MCP server (SEC EDGAR, FRED, AKShare/Baostock, gateway-routed Tushare/Polygon/Databento, CCXT public), load-time trading key refusal, never-class trade/payment/transfer guard, backtest validity verifier, skills, role/duty templates, and evaluation suite",
       "digest": "sha256:31de1459f661f1377b6c1928ba042801be3f1e26903e69199352ed8405480842",
       "image": {
@@ -307,12 +307,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-hardware@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-hardware@0.2.0-beta.4",
       "name": "pack-hardware",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-hardware",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Hardware domain pack (circuits, EDA, embedded): waveform VCD/SPICE/FST parser and MCP server, KiCad ERC/DRC and Gerber/BOM validators, datasheet spec and C register header extractor, virtual-vs-physical flash safety classifier, skills, templates, and evaluation suite",
       "digest": "sha256:8032f54c2f498aaacd8b75454636819a54325aeaf9ff440d7748a25aa50a62ce",
       "image": {
@@ -365,12 +365,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-life@0.2.0-beta.4",
       "name": "pack-life",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-life",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Daily-life pack: a Bills and Subscriptions ledger with statement and receipt parsers and heartbeat checks, commerce staging that stops at the cart, and a checkout handoff the owner completes",
       "digest": "sha256:000695867d7e6e848a50ceb700d052a86922d334b2fb5b230e2ca0d2bcfc0c05",
       "image": {
@@ -428,12 +428,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-science@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-science@0.2.0-beta.4",
       "name": "pack-science",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-science",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Science pack: pixi scientific stack over /cache, read-only connectors MCP server with SHA-256 evidence descriptors, Lean 4 and Z3 verifiers, skills, role and duty templates, and evaluation suite",
       "digest": "sha256:a09b38fd0c6f9cc8de322ffab0d3ffabc3b05fdb20d48bc44770b25d8247b4a9",
       "image": {
@@ -494,12 +494,12 @@
       }
     },
     {
-      "id": "pack:@moonweaveai/orsus-experimental-pack-systems@0.2.0-beta.3",
+      "id": "pack:@moonweaveai/orsus-experimental-pack-systems@0.2.0-beta.4",
       "name": "pack-systems",
       "kind": "pack",
       "packageName": "@moonweaveai/orsus-experimental-pack-systems",
       "publisher": "@moonweaveai",
-      "version": "0.2.0-beta.3",
+      "version": "0.2.0-beta.4",
       "description": "Systems pack (software and distributed systems): IaC plan reviewer, OpenTelemetry trace incident analyzer, deploy/publish safety classifier, bundled engineering skills, role and duty templates, and evaluation suite",
       "digest": "sha256:09a788271693b5da3e36195fbe69e360b3c441410c02a76953463c951fbe99b6",
       "image": {

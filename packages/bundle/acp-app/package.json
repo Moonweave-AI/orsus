@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-acp-app",
   "description": "The orsus ACP profile bundle: automation-only JSON-RPC stdio and process lifecycle over orsus-base",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

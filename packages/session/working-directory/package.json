@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-working-directory",
   "description": "Session working directories with durable changes and model context",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

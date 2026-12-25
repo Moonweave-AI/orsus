@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-api-space-controller",
   "description": "Product space Remote: pages, mounted project files, agents, and @-mention replies in a real session.",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

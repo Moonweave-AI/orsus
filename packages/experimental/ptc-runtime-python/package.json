@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-ptc-runtime-python",
   "description": "CPython subprocess implementation of the Orsus PTC execution seam",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Moonweave-AI/orsus.git",

@@ -12,7 +12,7 @@ English | [中文](README.zh.md)
   </a>
 
   <p>
-    <a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.3"><img src="https://img.shields.io/badge/Pre--release-v0.2.0--beta.3-7c6ae6?style=flat-square&logo=github" alt="Pre-release v0.2.0-beta.3" /></a>
+    <a href="https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4"><img src="https://img.shields.io/badge/Pre--release-v0.2.0--beta.4-7c6ae6?style=flat-square&logo=github" alt="Pre-release v0.2.0-beta.4" /></a>
     <a href="https://github.com/Moonweave-AI/orsus/releases"><img src="https://img.shields.io/badge/Platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-1c1b20?style=flat-square" alt="Supported Platforms" /></a>
     <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Architecture-Cordis%20All--Plugin-3f3f46?style=flat-square" alt="Cordis All-Plugin Architecture" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT License" /></a>
@@ -29,7 +29,7 @@ English | [中文](README.zh.md)
   <h3><a href="#download">Download Orsus</a> · <a href="#what-orsus-does">See what it does</a> · <a href="#build-on-orsus">Build on Orsus</a></h3>
 </div>
 
-> **Pre-release:** Orsus `v0.2.0-beta.3` is a developer preview and may change in breaking ways before `1.0`. Read the [Safety Notice](SAFETY.md) before letting agents act on your computer or workspaces.
+> **Pre-release:** Orsus `v0.2.0-beta.4` is a developer preview and may change in breaking ways before `1.0`. Read the [Safety Notice](SAFETY.md) before letting agents act on your computer or workspaces.
 
 ## What Orsus does
 
@@ -80,16 +80,16 @@ English | [中文](README.zh.md)
 
 ## Download <a id="download"></a>
 
-Installers and portable archives for six targets are published with [`v0.2.0-beta.3`](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.3). Check each file against [`SHA256SUMS.txt`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/SHA256SUMS.txt).
+Installers and portable archives for six targets are published with [`v0.2.0-beta.4`](https://github.com/Moonweave-AI/orsus/releases/tag/v0.2.0-beta.4). Check each file against [`SHA256SUMS.txt`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/SHA256SUMS.txt).
 
 | Platform | Architecture | Packages |
 | --- | --- | --- |
-| **macOS** | Apple Silicon (`arm64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-arm64.zip) |
-| **macOS** | Intel (`x64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-macos-x64.zip) |
-| **Windows** | `x64` | [`.exe` installer](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-x64.zip) |
-| **Windows** | `arm64` | [`.exe` installer](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-windows-arm64.zip) |
-| **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-x64.tar.gz) |
-| **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.3/orsus-0.2.0-beta.3-linux-arm64.tar.gz) |
+| **macOS** | Apple Silicon (`arm64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-macos-arm64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-macos-arm64.zip) |
+| **macOS** | Intel (`x64`) | [`.dmg`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-macos-x64.dmg) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-macos-x64.zip) |
+| **Windows** | `x64` | [`.exe` installer](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-windows-x64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-windows-x64.zip) |
+| **Windows** | `arm64` | [`.exe` installer](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-windows-arm64.exe) · [`.zip`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-windows-arm64.zip) |
+| **Linux** | `x64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-x64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-x64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-x64.tar.gz) |
+| **Linux** | `arm64` | [`.AppImage`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-arm64.AppImage) · [`.deb`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-arm64.deb) · [`.tar.gz`](https://github.com/Moonweave-AI/orsus/releases/download/v0.2.0-beta.4/orsus-0.2.0-beta.4-linux-arm64.tar.gz) |
 
 > **Note:** Pre-release builds may not be code-signed. On macOS, Control-click Orsus and choose **Open** the first time. On Windows, choose **More info → Run anyway** in SmartScreen. Computer use asks for the operating system's screen and accessibility permissions; you grant them yourself in System Settings.
 

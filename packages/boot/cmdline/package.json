@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-cmdline",
   "description": "Immutable command-line handoff from an orsus launcher to any app plugin that injects cmdlineArgs",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

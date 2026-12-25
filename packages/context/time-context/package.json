@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-time-context",
   "description": "Durable per-step context with the current time and elapsed time",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

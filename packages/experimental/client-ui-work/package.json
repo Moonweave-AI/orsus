@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-work",
   "description": "Web Projects and Calendar pages on the workspace store: task and project lists, week and month calendar, and their create, delete, and undo actions",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

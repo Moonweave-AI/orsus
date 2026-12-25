@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-openui",
   "description": "Answers with live interface parts: Orsus component library for OpenUI Lang, its prompt section, and its renderer",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

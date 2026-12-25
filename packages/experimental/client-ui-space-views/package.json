@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-client-ui-space-views",
   "description": "Web renderer slot for Space saved view kinds, including form submission, with an install notice for kinds no plugin renders",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "publishConfig": {
     "access": "public"
   },

@@ -1,7 +1,7 @@
 {
   "name": "@moonweaveai/orsus-experimental-session-search",
   "description": "Give Agents tools to search and read earlier sessions from the current workspace.",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0-beta.4",
   "icon": "./icon.svg",
   "publishConfig": {
     "access": "public"
